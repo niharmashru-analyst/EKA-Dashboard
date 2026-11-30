@@ -8,109 +8,109 @@
     },
     "vijay.raj@reneecosmetics.in": {
       "name": "Permonoi Vijay Raj",
-      "password": "Perm@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "monabiyani30@gmail.com": {
       "name": "Biyani Monaben",
-      "password": "Biya@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "divya.j@reneecosmetics.in": {
       "name": "Divya bharathi J",
-      "password": "Divy@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "sarfaraj.khan@reneecosmetics.in": {
       "name": "Sarfaraj Khan",
-      "password": "Sarf@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "shyam.kishor@reneecosmetics.in": {
       "name": "Shayam Kishor",
-      "password": "Shay@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "aamir.ali@reneecosmetics.in": {
       "name": "Aamir Ali",
-      "password": "Aami@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "nagraj.londhe@reneecosmetics.in": {
       "name": "Nagraj Pandurang Londhe",
-      "password": "Renee",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "mum01@reneecosmetics.in": {
       "name": "Meena Achyut Mhatre",
-      "password": "Meen@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "suraj.gupta@reneecosmetics.in": {
       "name": "Suraj Gupta",
-      "password": "Sura@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "muskangrover1471995@gmail.com": {
       "name": "Muskan Grover",
-      "password": "Renee",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "julie.joksan@reneecosmetics.in": {
       "name": "Julie Mahendrabhai Joksan",
-      "password": "Renee",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "shailesh.salian@reneecosmetics.in": {
       "name": "Shailesh Salian",
-      "password": "Shai@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry", "dashboard"],
       "status": "Active"
     },
     "ashish.dewan@reneecosmetics.in": {
       "name": "Ashish Dewan",
-      "password": "Ashi@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry", "dashboard"],
       "status": "Active"
     },
     "pravin.kumar@reneecosmetics.in": {
       "name": "Pravin Kumar",
-      "password": "Prav@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry", "dashboard"],
       "status": "Active"
     },
     "delhiairportt2@reneecosmetics.in": {
       "name": "Rinku Kumar",
-      "password": "Rink@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "vidhyamanikandan80@gmail.com": {
       "name": "Vidya",
-      "password": "Vidy@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "priyaharihp24@gmail.com": {
       "name": "Priya Hari",
-      "password": "Priy@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
     "dehradun.kiosk@reneecosmetics.in": {
       "name": "Gaurav",
-      "password": "Gaur@2026",
+      "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
     },
@@ -187,6 +187,72 @@
       "status": "Active"
     },
     "m@gmail.com": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "amd01@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "amritsar.ebo@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "chennaiairport@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "coimbatore.kiosk@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "dehradunairport@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "erode.kiosk@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "patna.airport@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "puneairport@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "srinagarairport@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "pune01@reneecosmetics.in": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
+    },
+    "visakhapatnamairport@reneecosmetics.in": {
       "name": "",
       "password": "Renee@2026",
       "access": ["stock_entry"],
