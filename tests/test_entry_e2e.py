@@ -152,7 +152,7 @@ def test_autosave_every_3_minutes_with_green_chip(page):
     start(page)
     assert page.evaluate("AUTOSAVE_SECONDS") == 180
     assert page.inner_text("#timerText") == "Auto-save on" and "next in" in page.inner_text("#timerSub").lower()
-    assert page.evaluate("getComputedStyle(document.getElementById('sessionTimer')).color") == "rgb(66, 211, 146)"      # green
+    assert page.evaluate("getComputedStyle(document.getElementById('sessionTimer')).color") in ("rgb(66, 211, 146)", "rgb(39, 165, 109)", "rgb(75, 227, 176)")      # green
     punch(page, 0, 5)
     with sqlite3.connect(page.db) as con: con.execute("DELETE FROM entry_drafts")
     page.evaluate("nextAutoSave=Date.now()+300"); page.wait_for_function("document.getElementById('timerText').textContent.includes('Saved')", timeout=6000)
@@ -164,7 +164,7 @@ def test_autosave_every_3_minutes_with_green_chip(page):
 
 def test_scan_button_is_prominent_and_photo_fallback_exists(page):
     start(page)
-    assert page.is_visible("#scanBtn") and "Scan barcode" in page.inner_text("#scanBtn")
+    assert page.is_visible("#scanBtn") and "Scan barcode" in (page.get_attribute("#scanBtn","aria-label") or "")
     page.tap("#scanBtn"); page.wait_for_selector("#scanModal.open"); assert page.locator("#scanPhoto").count() == 1
 
 

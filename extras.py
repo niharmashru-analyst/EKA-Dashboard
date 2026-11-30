@@ -60,7 +60,7 @@ def register(A):
              "icons": [{"src": "/static/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/static/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
         r = Response(json.dumps(m), mimetype="application/manifest+json"); r.headers["Cache-Control"] = "public, max-age=3600"; return r
 
-    SW_JS = """const C='eka-static-v1';
+    SW_JS = """const C='eka-static-v3';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);

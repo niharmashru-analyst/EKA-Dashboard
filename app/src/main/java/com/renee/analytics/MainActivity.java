@@ -359,7 +359,7 @@ public class MainActivity extends Activity {
             name = URLDecoder.decode(name, StandardCharsets.UTF_8.name());
         } catch (Exception ignored) { }
         name = name.replaceAll("[\\\\/:*?\"<>|\\r\\n]+", "_");
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) name += ".pdf";
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf") && !name.toLowerCase(Locale.ROOT).endsWith(".csv")) name += ".pdf";
         return name;
     }
 
@@ -370,7 +370,7 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     android.content.ContentValues values = new android.content.ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                    values.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
+                    values.put(MediaStore.Downloads.MIME_TYPE, fileName.toLowerCase(Locale.ROOT).endsWith(".csv") ? "text/csv" : "application/pdf");
                     values.put(MediaStore.Downloads.IS_PENDING, 1);
 
                     Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
@@ -519,6 +519,9 @@ public class MainActivity extends Activity {
     // Keep this bridge aligned with that contract so the PDF never falls back
     // to a blob: URL, which Android DownloadManager cannot download.
     private class AndroidPdfBridge {
+        @JavascriptInterface
+        public boolean supportsCsv() { return true; }
+
         @JavascriptInterface
         public synchronized void beginPdf(String filename) {
             resetPdfBuffer();

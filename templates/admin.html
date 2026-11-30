@@ -30,7 +30,7 @@ body.busy::before{opacity:1;width:92%;transition:width 25s cubic-bezier(.1,.7,.2
  .table.stack td[colspan]{display:block;text-align:left}.table.stack td[colspan]::before{content:none}
  .table-wrap{padding:8px}.footer{flex-direction:column}
 }
-</style><link rel="stylesheet" href="/static/theme.css?v={{ asset_v('theme.css') }}"><script src="/static/theme.js?v={{ asset_v('theme.js') }}"></script></head><body>
+</style><link rel="stylesheet" href="/static/theme.css?v={{ asset_v('theme.css') }}"><link rel="stylesheet" href="/static/ui2.css?v={{ asset_v('ui2.css') }}"><script src="/static/theme.js?v={{ asset_v('theme.js') }}"></script></head><body>
 <main class="wrap">
 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn ghost" href="/entry">← Stock Entry</a><a class="btn ghost" href="/choose">Workspace</a></div>
 <header class="top"><div><div class="eyebrow">CORMATE ADMIN • FULL CONTROL</div><h1>Admin Control Center</h1><div class="sub">Users, permissions, shop assignments, stock uploads, manual upload links and submission audit.</div></div><div class="actions"><button class="btn ghost" onclick="busy(this,loadAdmin)">↻ Refresh</button><a class="btn" href="/api/admin/export/users">Users JSON</a><a class="btn" href="/api/admin/export/mapping">Mapping JSON</a><a class="btn primary" href="/logout">Sign out</a></div></header>

@@ -63,14 +63,14 @@ function chart(id,opt,clickFn){
     calm.backgroundColor='transparent';
     calm.animationDuration=420;
     calm.animationDurationUpdate=260;
-    calm.textStyle={...(calm.textStyle||{}),fontFamily:'Inter, system-ui, sans-serif',color:'#d2d2d7'};
+    calm.textStyle={...(calm.textStyle||{}),fontFamily:'Inter, system-ui, sans-serif',color:'#555555'};
     calm.tooltip={
       ...(calm.tooltip||{}),
-      backgroundColor:'#111214',
-      borderColor:'#292a2e',
+      backgroundColor:'#ffffff',
+      borderColor:'#e4e4e4',
       borderWidth:1,
       padding:[9,11],
-      textStyle:{color:'#e8e8eb',fontSize:11},
+      textStyle:{color:'#171717',fontSize:11},
       extraCssText:'box-shadow:0 8px 24px rgba(0,0,0,.28);border-radius:8px;'
     };
     calm.grid={
@@ -134,13 +134,13 @@ const palette=['#d7659b','#8f949d','#7186a6','#7c9d8a','#a77b83','#b2a4b5'];
 const base={
   color:palette,
   backgroundColor:'transparent',
-  textStyle:{fontFamily:'Inter, system-ui, sans-serif',color:'#d2d2d7'},
+  textStyle:{fontFamily:'Inter, system-ui, sans-serif',color:'#555555'},
   tooltip:{
     trigger:'axis',
-    backgroundColor:'#111214',
-    borderColor:'#292a2e',
+    backgroundColor:'#ffffff',
+    borderColor:'#e4e4e4',
     borderWidth:1,
-    textStyle:{color:'#e8e8eb',fontSize:11},
+    textStyle:{color:'#171717',fontSize:11},
     padding:[9,11]
   },
   grid:{left:55,right:35,top:52,bottom:58,containLabel:true},
@@ -504,7 +504,7 @@ function variance(){
   document.getElementById('issueOnly').onchange=e=>{varianceIssueOnly=e.target.checked;variance()};
   document.getElementById('vCsv').onclick=()=>location.href='/api/variance-export';
 
-  const varianceBase={...base,grid:{left:70,right:25,top:25,bottom:55},xAxis:{type:'value',axisLabel:{formatter:qty}},yAxis:{type:'category'},tooltip:{trigger:'axis',backgroundColor:'#111214',borderColor:'#292a2e',textStyle:{color:'#e8e8eb',fontSize:11}}};
+  const varianceBase={...base,grid:{left:70,right:25,top:25,bottom:55},xAxis:{type:'value',axisLabel:{formatter:qty}},yAxis:{type:'category'},tooltip:{trigger:'axis',backgroundColor:'#ffffff',borderColor:'#e4e4e4',textStyle:{color:'#171717',fontSize:11}}};
   let sm={};rows.forEach(r=>{sm[r['Store Name']]=(sm[r['Store Name']]||0)+Math.abs(+r['Stock Variance Qty']||0)});
   let se=Object.entries(sm).sort((a,b)=>b[1]-a[1]).slice(0,10).reverse();
   if(se.length)chart('stockVarianceShopChart',{...varianceBase,yAxis:{type:'category',data:se.map(x=>x[0]),axisLabel:{fontSize:9}},series:[{name:'Stock Variance Qty',type:'bar',data:se.map(x=>x[1]),label:{show:true,position:'right',formatter:q=>qty(q.value)}}]});else document.getElementById('stockVarianceShopChart').innerHTML='<div class="empty">No stock variance found.</div>';

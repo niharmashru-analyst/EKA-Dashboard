@@ -34,10 +34,10 @@ function draw(){
   var rows=o.slice().sort(function(a,b){return(b.pct==null?-1:b.pct)-(a.pct==null?-1:a.pct)});
   $("otbl").tBodies[0].innerHTML=rows.map(function(r){var w=Math.min(r.pct||0,100);return '<tr'+(one&&r.outlet===one.outlet?' style="background:rgba(255,43,138,.07)"':'')+'><td>'+(r.rank||"–")+'</td><td><b>'+esc(r.outlet)+'</b></td><td>'+esc(r.type||'')+'</td><td class="n">'+money(r.target)+'</td><td class="n">'+money(r.achievement)+'</td><td class="n">'+money(r.pending)+'</td><td><div class="bar"><i class="'+((r.pct||0)>=100?"ok":"")+'" style="width:'+w+'%"></i></div></td><td class="n" style="color:'+pctColor(r.pct)+';font-weight:800">'+(r.pct==null?"—":n(r.pct,1)+"%")+'</td></tr>'}).join("")||'<tr><td colspan="8" class="empty2">No outlet data for this month.</td></tr>';
   var top=rows.slice(0,25); if(!S.chart)S.chart=echarts.init($("chart"));
-  var light=document.documentElement.dataset.theme==="light"; var tc=light?"#cfcfcf":"#bbb";
+  var light=document.documentElement.dataset.theme==="light"; var tc="#555";
   S.chart.setOption({backgroundColor:"transparent",textStyle:{color:tc,fontFamily:"Inter, system-ui, sans-serif"},tooltip:{trigger:"axis",valueFormatter:function(v){return money(v)}},legend:{data:["Target","Achieved"],textStyle:{color:tc}},grid:{left:8,right:8,top:36,bottom:top.length>8?70:30,containLabel:true},
-    xAxis:{type:"category",data:top.map(function(r){return r.outlet}),axisLabel:{color:tc,rotate:top.length>6?40:0,interval:0,fontSize:10}},yAxis:{type:"value",axisLabel:{color:tc,formatter:function(v){return short(v)}},splitLine:{lineStyle:{color:"#222"}}},
-    series:[{name:"Target",type:"bar",data:top.map(function(r){return r.target}),itemStyle:{color:"#3b3b46"}},{name:"Achieved",type:"bar",data:top.map(function(r){return r.achievement}),itemStyle:{color:"#ff2b8a"}}]},true);
+    xAxis:{type:"category",data:top.map(function(r){return r.outlet}),axisLabel:{color:tc,rotate:top.length>6?40:0,interval:0,fontSize:10}},yAxis:{type:"value",axisLabel:{color:tc,formatter:function(v){return short(v)}},splitLine:{lineStyle:{color:"#e4e4e4"}}},
+    series:[{name:"Target",type:"bar",data:top.map(function(r){return r.target}),itemStyle:{color:"#d9d9d9",borderRadius:[6,6,0,0]}},{name:"Achieved",type:"bar",data:top.map(function(r){return r.achievement}),itemStyle:{color:"#6c47e6",borderRadius:[6,6,0,0]}}]},true);
   S.chart.resize();
 }
 function loadSku(){
