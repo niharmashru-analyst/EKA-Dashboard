@@ -51,7 +51,7 @@ function showPopup(title, text, good = true, showDownload = false) {
     el = document.createElement('div');
     el.id = 'entryPopup';
     el.className = 'entry-popup-overlay';
-    el.innerHTML = `<div class="entry-popup"><div id="entryPopupIcon" class="entry-popup-icon"></div><h3 id="entryPopupTitle"></h3><p id="entryPopupText"></p><div class="entry-popup-actions"><button id="entryPopupStockPdf" class="btn secondary">⬇ Stock Entry PDF</button><button id="entryPopupVariancePdf" class="btn secondary">⬇ Variance PDF</button><button id="entryPopupCsv" class="btn secondary">⬇ SKU Entries CSV</button><button id="entryPopupClose" class="btn">Done</button></div></div>`;
+    el.innerHTML = `<div class="entry-popup"><div id="entryPopupIcon" class="entry-popup-icon"></div><h3 id="entryPopupTitle"></h3><p id="entryPopupText"></p><div class="entry-popup-actions"><button id="entryPopupStockPdf" class="btn secondary">⬇ Stock Entry PDF</button><button id="entryPopupVariancePdf" class="btn secondary">⬇ Variance PDF</button><button id="entryPopupClose" class="btn">Done</button></div></div>`;
     document.body.appendChild(el);
     $('entryPopupClose').onclick = () => el.classList.remove('open');
     el.onclick = e => { if (e.target === el) el.classList.remove('open'); };
@@ -62,11 +62,9 @@ function showPopup(title, text, good = true, showDownload = false) {
   $('entryPopupText').textContent = text;
   const stockBtn = $('entryPopupStockPdf');
   const varBtn = $('entryPopupVariancePdf');
-  const csvBtn = $('entryPopupCsv');
-  [stockBtn, varBtn, csvBtn].forEach(b => { if (b) b.style.display = showDownload ? 'inline-flex' : 'none'; });
+  [stockBtn, varBtn].forEach(b => { if (b) b.style.display = showDownload ? 'inline-flex' : 'none'; });
   if (stockBtn) stockBtn.onclick = downloadSubmissionPdf;
   if (varBtn) varBtn.onclick = downloadVariancePdf;
-  if (csvBtn) csvBtn.onclick = downloadEntriesCsv;
   el.classList.add('open');
 }
 
@@ -1172,52 +1170,6 @@ function downloadSubmissionPdf() {
 
   const safeStore = String(lastSubmission.store).replace(/[^a-z0-9]+/gi, '_');
   deliverGeneratedPdf(doc, `Stock_Verification_${safeStore}_${ts.toISOString().slice(0, 10)}.pdf`);
-}
-
-function csvCell(v) {
-  const t = String(v == null ? '' : v);
-  return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
-}
-
-// CSV of every SKU the user punched in this submission (opens in Excel / Sheets).
-async function downloadEntriesCsv() {
-  if (!lastSubmission || !lastSubmission.rows.length) return;
-  const ts = lastSubmission.timestamp;
-  const rows = lastSubmission.rows.filter(r => Number(r.total || 0) > 0);
-  if (!rows.length) { msg('No quantity was entered, so there is nothing to put in the CSV.', false); return; }
-  const head = ['Entry No', 'Date', 'Time', 'Store', 'Submitted By', 'EAN Code', 'Product Name', 'Saleable Qty', 'Tester Qty', 'Empty/Damage Qty', 'Near Expiry Qty', 'Expired Qty', 'Total Phy Qty'];
-  const date = ts.toLocaleDateString('en-GB'), time = ts.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  const lines = [head.map(csvCell).join(',')];
-  rows.forEach(r => lines.push([lastSubmission.entryNo, date, time, lastSubmission.store, lastSubmission.email,
-    '="' + String(r.ean || '') + '"', r.name, r.stock, r.tester, r.damage || 0, r.nearexp || 0, r.expired || 0, r.total].map(csvCell).join(',')));
-  const text = '\ufeff' + lines.join('\r\n');
-  const safeStore = String(lastSubmission.store).replace(/[^a-z0-9]+/gi, '_');
-  const filename = `Stock_Entries_${safeStore}_${ts.toISOString().slice(0, 10)}.csv`;
-  // Native CORMATE app (new build): stream through the same chunked bridge as PDFs.
-  if (window.Android && typeof window.Android.supportsCsv === 'function' && window.Android.supportsCsv() && typeof window.Android.beginPdf === 'function') {
-    try {
-      const bytes = new TextEncoder().encode(text);
-      window.Android.beginPdf(filename);
-      const chunkSize = 48 * 1024;
-      for (let o = 0; o < bytes.length; o += chunkSize) {
-        const chunk = bytes.subarray(o, Math.min(o + chunkSize, bytes.length));
-        let bin = '';
-        for (let i = 0; i < chunk.length; i += 0x8000) bin += String.fromCharCode(...chunk.subarray(i, Math.min(i + 0x8000, chunk.length)));
-        window.Android.appendPdfChunk(btoa(bin));
-      }
-      if (window.Android.finishPdf() !== false) { msg(`CSV saved to Downloads: ${filename}`, true); return; }
-    } catch (e) { console.warn('Native CSV save failed', e); }
-  }
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
-  try {
-    const file = new File([blob], filename, { type: 'text/csv' });
-    if (window.Android && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) { await navigator.share({ title: filename, files: [file] }); return; }
-  } catch (e) { console.warn('CSV share failed', e); }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  msg(`CSV downloaded: ${filename}`, true);
 }
 
 async function downloadVariancePdf() {
