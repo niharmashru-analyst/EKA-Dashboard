@@ -1915,6 +1915,13 @@ def admin():
     )
 
 @app.get("/")
+def home():
+    """Visitors who are not signed in see the Download-app / Visit-site page; signed-in users go to the dashboard."""
+    if not session.get("user_email"):
+        return app_download()
+    return index()
+
+
 @require_access("dashboard")
 def index():
     # Preserve the user's previous workspace so Dashboard always provides a clear way back.
@@ -1925,7 +1932,21 @@ def index():
 
 @app.get("/download")
 @app.get("/app")
-def app_download(): return render_template("app_download.html")
+def app_download():
+    apk = os.path.join(app.static_folder, "downloads", "EKA-Analytics-Android.apk")
+    mb = round(os.path.getsize(apk) / 1048576, 1) if os.path.exists(apk) else None
+    return render_template("app_download.html", apk_mb=mb, signed_in=bool(session.get("user_email")))
+
+
+@app.get("/download/android")
+def download_android():
+    """Always sends the APK as a real file download (works in Chrome and in the in-app WebView)."""
+    apk = os.path.join(app.static_folder, "downloads", "EKA-Analytics-Android.apk")
+    if not os.path.exists(apk):
+        return render_template("app_download.html", apk_mb=None, signed_in=bool(session.get("user_email")), missing=True), 404
+    r = send_file(apk, mimetype="application/vnd.android.package-archive", as_attachment=True, download_name="CORMATE-Android.apk", max_age=0)
+    r.headers["Cache-Control"] = "no-cache"
+    return r
 
 @app.get("/entry")
 @require_access("stock_entry")
@@ -2861,6 +2882,49 @@ def submissions():
         return jsonify({"ok": True, "records": json_records(out), "warning": _subs.get("error", "")})
     except Exception as e:
         return _fail(e)
+
+
+# ---- CSV of the SKUs a user just submitted. Android WebView cannot save blob: downloads, so the browser
+# posts the rows here and then opens a plain GET URL (which the app's DownloadListener handles).
+_CSV_STASH = {}
+
+@app.post("/api/entry-csv")
+@require_access("stock_entry")
+def entry_csv_create():
+    import io, csv as _csv, secrets as _sec
+    p = request.get_json(silent=True) or {}
+    rows = p.get("rows") or []
+    if not isinstance(rows, list) or not rows or len(rows) > 5000:
+        return jsonify({"ok": False, "error": "No rows to export."}), 400
+    def num(v):
+        try: return int(float(v))
+        except Exception: return 0
+    buf = io.StringIO(); w = _csv.writer(buf)
+    w.writerow(["Entry No", "Date", "Time", "Store", "Submitted By", "EAN Code", "Product Name", "Saleable Qty", "Tester Qty", "Empty/Damage Qty", "Near Expiry Qty", "Expired Qty", "Total Phy Qty"])
+    entry_no = str(p.get("entry_no", ""))[:60]; store = str(p.get("store", ""))[:120]
+    email = str(session.get("user_email", "")); date = str(p.get("date", ""))[:20]; tm = str(p.get("time", ""))[:20]
+    for r in rows:
+        w.writerow([entry_no, date, tm, store, email, '="%s"' % str(r.get("ean", "")).replace('"', ""), str(r.get("name", ""))[:200],
+                    num(r.get("stock")), num(r.get("tester")), num(r.get("damage")), num(r.get("nearexp")), num(r.get("expired")), num(r.get("total"))])
+    now = time.time()
+    for k in [k for k, v in _CSV_STASH.items() if now - v["t"] > 600]: _CSV_STASH.pop(k, None)
+    tok = _sec.token_urlsafe(16)
+    name = "Stock_Entries_%s_%s.csv" % (re.sub(r"[^A-Za-z0-9]+", "_", store).strip("_") or "Store", (date or datetime.now().strftime("%Y-%m-%d")).replace("/", "-"))
+    _CSV_STASH[tok] = {"t": now, "email": email.lower(), "name": name, "data": ("\ufeff" + buf.getvalue()).encode("utf-8")}
+    return jsonify({"ok": True, "url": "/api/entry-csv/" + tok, "name": name})
+
+
+@app.get("/api/entry-csv/<tok>")
+@require_access("stock_entry")
+def entry_csv_get(tok):
+    it = _CSV_STASH.get(tok)
+    if not it or it["email"] != str(session.get("user_email", "")).lower() or time.time() - it["t"] > 600:
+        return jsonify({"ok": False, "error": "This download link has expired. Tap the CSV button again."}), 404
+    r = Response(it["data"], mimetype="text/csv")
+    r.headers["Content-Disposition"] = 'attachment; filename="%s"' % it["name"]
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
 
 
 @app.get("/api/last-submissions")

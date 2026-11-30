@@ -1208,11 +1208,16 @@ async function downloadEntriesCsv() {
       if (window.Android.finishPdf() !== false) { msg(`CSV saved to Downloads: ${filename}`, true); return; }
     } catch (e) { console.warn('Native CSV save failed', e); }
   }
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  // Everywhere else (old app build, mobile browsers, desktop): ask the server for a real download link.
+  // A normal GET download works inside the Android WebView, which cannot save blob: files.
   try {
-    const file = new File([blob], filename, { type: 'text/csv' });
-    if (window.Android && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) { await navigator.share({ title: filename, files: [file] }); return; }
-  } catch (e) { console.warn('CSV share failed', e); }
+    const j = await getJson('/api/entry-csv', { method: 'POST', headers: jsonHeaders, tries: 1, timeout: 15000, body: JSON.stringify({
+      entry_no: lastSubmission.entryNo, store: lastSubmission.store, date, time,
+      rows: rows.map(r => ({ ean: r.ean, name: r.name, stock: r.stock, tester: r.tester, damage: r.damage || 0, nearexp: r.nearexp || 0, expired: r.expired || 0, total: r.total }))
+    }) });
+    if (j && j.url) { msg(`CSV download started: ${j.name || filename}`, true); window.location.href = j.url; return; }
+  } catch (e) { console.warn('Server CSV failed', e); }
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
