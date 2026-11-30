@@ -256,6 +256,15 @@
           "status": "Active"
         }
       ]
+    },
+    "m@gmail.com": {
+      "shops": [
+        {
+          "code": "RENEE INORBIT MALL VASHI",
+          "name": "Inorbit Vashi EBO",
+          "status": "Active"
+        }
+      ]
     }
   }
 }

@@ -185,6 +185,12 @@
       "password": "Renee@2026",
       "access": ["stock_entry"],
       "status": "Active"
+    },
+    "m@gmail.com": {
+      "name": "",
+      "password": "Renee@2026",
+      "access": ["stock_entry"],
+      "status": "Active"
     }
   }
 }
