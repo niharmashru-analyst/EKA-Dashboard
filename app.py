@@ -54,7 +54,7 @@ def _asset_helpers():
         """Cache-busting token = file modification time, so browsers re-download only when a file really changed."""
         try: return int(os.path.getmtime(os.path.join(app.static_folder, name)))
         except OSError: return 0
-    return {"asset_v": asset_v}
+    return {"asset_v": asset_v, "variance_enabled": VARIANCE_ENABLED, "admin_password_login": bool(ADMIN_PASSWORD), "has_mt": _has_mt_access() if session.get("user_email") else False}
 
 
 _STATIC_GZ = {}
@@ -111,6 +111,7 @@ EXCEL_URL = os.getenv("EXCEL_URL", "").strip()
 EXCEL_SHEET = os.getenv("EXCEL_SHEET", "Stock_Data").strip()
 VARIANCE_EXCEL_URL = os.getenv("VARIANCE_EXCEL_URL", "").strip()
 VARIANCE_SHEET = os.getenv("VARIANCE_SHEET", "Variance_Data").strip()
+VARIANCE_ENABLED = os.getenv("VARIANCE_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on")   # Stock Variance is locked for everyone until this is switched on
 CACHE_SECONDS = int(os.getenv("CACHE_SECONDS", "900"))
 MAPPING_JSON_PATH = os.getenv("MAPPING_JSON_PATH", os.path.join(app.root_path, "data", "mapping.json")).strip()
 MAPPING_JSON_URL = os.getenv("MAPPING_JSON_URL", "").strip()
@@ -421,7 +422,12 @@ def load_mapping(force=False):
     # opt-in only via MAPPING_JSON_SOURCE=remote.
     use_remote = MAPPING_JSON_SOURCE == "remote" and bool(MAPPING_JSON_URL)
 
-    if use_remote:
+    import access_master as _am
+    if _am.active():
+        payload = {"mappings": {e: {"shops": shops} for e, shops in _am.load()["mapping"].items()}}
+        source = "Access Master • Shop Mapping"
+        use_remote = False
+    elif use_remote:
         try:
             r = requests.get(MAPPING_JSON_URL, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
             r.raise_for_status()
@@ -479,7 +485,7 @@ SUBMISSIONS_TTL = int(os.getenv("SUBMISSIONS_CACHE_SECONDS", "20"))
 HISTORY_SCOPE = os.getenv("HISTORY_SCOPE", "shop").strip().lower()          # "shop" (default) or "own"
 HISTORY_MAX_ENTRIES = int(os.getenv("HISTORY_MAX_ENTRIES", "60"))
 RECENT_TTL = 30 * 60
-SUB_COLUMNS = ["entry_no", "submitted_at", "email", "store_name", "ean_code", "product_name", "stock", "tester", "total", "submitted_by"]
+SUB_COLUMNS = ["entry_no", "submitted_at", "email", "store_name", "ean_code", "product_name", "stock", "tester", "damage", "near_expiry", "expired", "total", "submitted_by"]
 _SUB_ALIASES = {
     "entry_no": "entry_no", "entry_number": "entry_no", "entry": "entry_no",
     "submitted_at": "submitted_at", "date": "submitted_at", "timestamp": "submitted_at", "submitted_date": "submitted_at", "submitted_on": "submitted_at",
@@ -487,7 +493,9 @@ _SUB_ALIASES = {
     "store_name": "store_name", "store": "store_name", "shop_name": "store_name", "shop": "store_name",
     "ean_code": "ean_code", "ean": "ean_code", "sku": "ean_code", "sku_code": "ean_code",
     "product_name": "product_name", "product": "product_name", "description": "product_name",
-    "stock": "stock", "stock_qty": "stock", "tester": "tester", "tester_qty": "tester",
+    "stock": "stock", "stock_qty": "stock", "saleable_qty": "stock", "saleable": "stock", "tester": "tester", "tester_qty": "tester",
+    "damage": "damage", "empty_damage_qty": "damage", "empty_damage": "damage", "damage_qty": "damage", "near_expiry": "near_expiry", "near_expiry_qty": "near_expiry",
+    "expired": "expired", "expire_qty": "expired", "expired_qty": "expired", "total_phy_qty": "total",
     "total": "total", "total_qty": "total", "submitted_by": "submitted_by",
 }
 _subs = {"df": None, "ts": 0.0, "gen": 0, "error": "", "refreshing": False}
@@ -499,7 +507,7 @@ _recent_lock = threading.Lock()
 def _empty_subs():
     return pd.DataFrame({"entry_no": pd.Series(dtype=str), "submitted_at": pd.Series(dtype=str), "email": pd.Series(dtype=str),
                          "store_name": pd.Series(dtype=str), "ean_code": pd.Series(dtype=str), "product_name": pd.Series(dtype=str),
-                         "stock": pd.Series(dtype=float), "tester": pd.Series(dtype=float), "total": pd.Series(dtype=float),
+                         "stock": pd.Series(dtype=float), "tester": pd.Series(dtype=float), "damage": pd.Series(dtype=float), "near_expiry": pd.Series(dtype=float), "expired": pd.Series(dtype=float), "total": pd.Series(dtype=float),
                          "submitted_by": pd.Series(dtype=str), "_ts": pd.Series(dtype="datetime64[ns, UTC]")})
 
 
@@ -523,12 +531,12 @@ def _normalize_submissions(df):
         if t and t not in canon.values(): canon[c] = t
     df = df[list(canon)].rename(columns=canon)
     for c in SUB_COLUMNS:
-        if c not in df.columns: df[c] = 0.0 if c in ("stock", "tester", "total") else ""
+        if c not in df.columns: df[c] = 0.0 if c in ("stock", "tester", "damage", "near_expiry", "expired", "total") else ""
     for c in ("entry_no", "email", "store_name", "product_name", "submitted_by", "submitted_at"):
         df[c] = df[c].fillna("").astype(str).str.strip()
     df["email"] = df["email"].str.lower()
     df["ean_code"] = norm_ean_series(df["ean_code"])
-    for c in ("stock", "tester", "total"):
+    for c in ("stock", "tester", "damage", "near_expiry", "expired", "total"):
         df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0.0)
     df["_ts"] = _parse_ts(df["submitted_at"])
     return df[SUB_COLUMNS + ["_ts"]].reset_index(drop=True)
@@ -600,7 +608,7 @@ def remember_submission(entry_no, email, store, rows, submitted_by=""):
     """Call after a successful save: makes the entry visible at once and schedules a refresh."""
     ts = datetime.now(timezone.utc).isoformat(); now = time.time()
     recs = [{"entry_no": entry_no, "submitted_at": ts, "email": email, "store_name": store, "ean_code": r.get("EAN Code", ""),
-             "product_name": r.get("Product Name", ""), "stock": r.get("Stock", 0), "tester": r.get("Tester", 0),
+             "product_name": r.get("Product Name", ""), "stock": r.get("Stock", 0), "tester": r.get("Tester", 0), "damage": r.get("Damage", 0), "near_expiry": r.get("Near Expiry", 0), "expired": r.get("Expired", 0),
              "total": r.get("Total", 0), "submitted_by": submitted_by or email, "_t": now} for r in rows]
     with _recent_lock:
         _recent.extend(recs)
@@ -763,20 +771,25 @@ def db_init():
         with _db() as con:
             try: con.execute("PRAGMA journal_mode=WAL")
             except Exception: pass
-            con.execute("""CREATE TABLE IF NOT EXISTS submissions(id INTEGER PRIMARY KEY AUTOINCREMENT, entry_no TEXT, submitted_at TEXT, email TEXT, store_name TEXT, ean_code TEXT, product_name TEXT, stock REAL, tester REAL, total REAL)""")
+            con.execute("""CREATE TABLE IF NOT EXISTS submissions(id INTEGER PRIMARY KEY AUTOINCREMENT, entry_no TEXT, submitted_at TEXT, email TEXT, store_name TEXT, ean_code TEXT, product_name TEXT, stock REAL, tester REAL, total REAL, damage REAL DEFAULT 0, near_expiry REAL DEFAULT 0, expired REAL DEFAULT 0)""")
             cols = [r[1] for r in con.execute("PRAGMA table_info(submissions)").fetchall()]
+            for _c in ("damage", "near_expiry", "expired"):
+                if _c not in cols: con.execute(f"ALTER TABLE submissions ADD COLUMN {_c} REAL DEFAULT 0")
             if "entry_no" not in cols:
                 con.execute("ALTER TABLE submissions ADD COLUMN entry_no TEXT DEFAULT '' ")
             con.execute("CREATE INDEX IF NOT EXISTS idx_sub_store ON submissions(store_name)")
+            # Field-entry drafts (so a count survives a phone change / cleared app data) and the server-side 15-minute timer.
+            con.execute("CREATE TABLE IF NOT EXISTS entry_drafts(email TEXT NOT NULL, store_name TEXT NOT NULL, payload TEXT NOT NULL, saved_at INTEGER NOT NULL, PRIMARY KEY(email, store_name))")
+            con.execute("CREATE TABLE IF NOT EXISTS entry_sessions(email TEXT NOT NULL, store_name TEXT NOT NULL, started_at REAL NOT NULL, deadline REAL NOT NULL, PRIMARY KEY(email, store_name))")
         _db_ready = True
 
 
 def save_local_submission(payload):
     db_init(); ts=datetime.now(timezone.utc).isoformat(); rows=[]
     for r in payload["rows"]:
-        rows.append((str(payload.get("entry_no", "")).strip(),ts,payload["email"],payload["store_name"],str(r.get("EAN Code","")),str(r.get("Product Name","")),float(r.get("Stock",0) or 0),float(r.get("Tester",0) or 0),float(r.get("Total",0) or 0)))
+        rows.append((str(payload.get("entry_no", "")).strip(),ts,payload["email"],payload["store_name"],str(r.get("EAN Code","")),str(r.get("Product Name","")),float(r.get("Stock",0) or 0),float(r.get("Tester",0) or 0),float(r.get("Total",0) or 0),float(r.get("Damage",0) or 0),float(r.get("Near Expiry",0) or 0),float(r.get("Expired",0) or 0)))
     with _db() as con:
-        con.executemany("INSERT INTO submissions(entry_no,submitted_at,email,store_name,ean_code,product_name,stock,tester,total) VALUES(?,?,?,?,?,?,?,?,?)",rows)
+        con.executemany("INSERT INTO submissions(entry_no,submitted_at,email,store_name,ean_code,product_name,stock,tester,total,damage,near_expiry,expired) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",rows)
     return len(rows)
 
 
@@ -1045,6 +1058,13 @@ def _ai_analyze_query(x, variance, view_mode, question):
 # CORMATE access control
 # -----------------------------------------------------------------------------
 def _load_users_config():
+    import access_master as _am
+    if _am.active():                      # the single Access Master workbook replaces users.json
+        out = {}
+        for email, u in _am.load()["users"].items():
+            acc = ["stock_entry", "dashboard", "admin", "sales", "reports"] if u["is_admin"] else list(u["eka"])
+            out[email] = {"name": u["name"], "designation": u["designation"], "status": u["status"], "access": acc, "type": u["type"], "mt": u["mt"]}
+        return {"users": out}
     if not os.path.exists(USERS_JSON_PATH):
         return {"users": {}}
     with open(USERS_JSON_PATH, "r", encoding="utf-8-sig") as f:
@@ -1116,10 +1136,15 @@ def _enforce_identity(email):
         return True
     return bool(session.get("user_email")) and email == str(session.get("user_email")).strip().lower()
 
-def _access_destinations():
+def _has_mt_access():
     if session.get("is_admin"):
-        return ["stock_entry", "dashboard", "admin"]
-    return list(session.get("access", []) or [])
+        return True
+    return any(((session.get("user") or {}).get("Rights") or {}).values())
+
+def _access_destinations():
+    out = ["stock_entry", "dashboard", "admin", "sales", "reports"] if session.get("is_admin") else list(session.get("access", []) or [])
+    if _has_mt_access() and "mt" not in out: out.append("mt")
+    return out
 
 @app.get("/login")
 def login_page():
@@ -1129,54 +1154,10 @@ def login_page():
 
 def _destination_for_access():
     access = _access_destinations()
-    if "dashboard" in access and len(access) == 1:
-        return "/"
-    if "stock_entry" in access and len(access) == 1:
-        return "/entry"
+    single = {"dashboard": "/", "stock_entry": "/entry", "sales": "/sales", "reports": "/reports", "mt": "/mt/"}
+    if len(access) == 1 and access[0] in single:
+        return single[access[0]]
     return "/choose"
-
-@app.post("/login")
-def login():
-    payload = request.get_json(silent=True) or request.form
-    email = str(payload.get("email", "")).strip().lower()
-    password = str(payload.get("password", ""))
-    if not email or not password:
-        return jsonify({"ok": False, "error": "Email and password are required."}), 400
-
-    if _is_admin(email, password):
-        session.clear()
-        session["user_email"] = email
-        session["user_name"] = "Admin"
-        session["is_admin"] = True
-        session["access"] = ["stock_entry", "dashboard", "admin"]
-        return jsonify({"ok": True, "redirect": "/choose"})
-
-    rec = _user_record(email)
-    if not rec or not _check_password(rec, password):
-        return jsonify({"ok": False, "error": "Incorrect email or password."}), 401
-
-    status = str(rec.get("status", "Active")).strip().lower()
-    if status and status not in {"active", "enabled"}:
-        return jsonify({"ok": False, "error": "Your account is inactive. Please contact the administrator."}), 403
-
-    access = rec.get("access", [])
-    if isinstance(access, str):
-        access = [access]
-    access = [str(x).strip().lower() for x in access if str(x).strip()]
-    valid = {"stock_entry", "dashboard", "admin"}
-    access = [x for x in access if x in valid]
-    is_record_admin = "admin" in access
-    if is_record_admin:
-        access = ["stock_entry", "dashboard", "admin"]
-    if not access:
-        return jsonify({"ok": False, "error": "Your account has no active access assigned."}), 403
-
-    session.clear()
-    session["user_email"] = email
-    session["user_name"] = str(rec.get("name", email.split("@")[0]))
-    session["is_admin"] = is_record_admin
-    session["access"] = access
-    return jsonify({"ok": True, "redirect": _destination_for_access()})
 
 @app.post("/api/ai/chat")
 @require_access("dashboard")
@@ -1595,6 +1576,11 @@ def _admin_mapping_rows():
 
 
 
+def _am_managed():
+    import access_master as _am
+    return _am.active()
+
+
 @app.get("/api/admin/config")
 def admin_config():
     if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
@@ -1602,7 +1588,7 @@ def admin_config():
     assignments={}
     for r in mp: assignments.setdefault(r["email"],[]).append({"code":r["code"],"name":r["name"],"city":r["city"],"region":r["region"],"status":r["status"]})
     # Submissions are loaded by a separate call (/api/admin/submissions) so this page never waits on Google Sheets.
-    return jsonify({"ok":True,"users":users,"shops":shops,"assignments":assignments,"persistence":{"github":bool(GITHUB_CONFIG_TOKEN and GITHUB_CONFIG_REPO),"database":DATABASE_PATH,"remote_submissions":bool(SUBMISSION_API_URL)}})
+    return jsonify({"ok":True,"users":users,"shops":shops,"assignments":assignments,"access_master":__import__("access_master").status(),"persistence":{"github":bool(GITHUB_CONFIG_TOKEN and GITHUB_CONFIG_REPO),"database":DATABASE_PATH,"remote_submissions":bool(SUBMISSION_API_URL)}})
 
 
 @app.get("/api/admin/submissions")
@@ -1626,14 +1612,15 @@ def admin_audit():
 @app.post("/api/admin/user/save")
 def admin_user_save():
     if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
+    if _am_managed(): return jsonify({"ok":False,"error":"Users and shop mapping are managed in the Access Master Excel. Edit it there (SharePoint) and tap Reload Access Master."}),409
     try:
         p=request.get_json(silent=True) or {}
         email=str(p.get("email","")).strip().lower(); old_email=str(p.get("old_email","")).strip().lower(); name=str(p.get("name","")).strip(); password=str(p.get("password","")).strip()
         status=str(p.get("status","Active") or "Active").strip(); role=str(p.get("role","") or "").strip()
         access=p.get("access",[]) or []
         if isinstance(access,str): access=[access]
-        access=[str(x).strip().lower() for x in access if str(x).strip() in {"stock_entry","dashboard","admin"}]
-        if "admin" in access: access=["stock_entry","dashboard","admin"]
+        access=[str(x).strip().lower() for x in access if str(x).strip() in {"stock_entry","dashboard","admin","sales","reports"}]
+        if "admin" in access: access=["stock_entry", "dashboard", "admin", "sales", "reports"]
         if not email or "@" not in email: return jsonify({"ok":False,"error":"Enter a valid email address."}),400
         if not name: return jsonify({"ok":False,"error":"Name is required."}),400
         payload=_load_users_config(); users=payload.get("users",{}) if isinstance(payload,dict) else {}
@@ -1667,6 +1654,7 @@ def admin_user_save():
 @app.post("/api/admin/user/delete")
 def admin_user_delete():
     if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
+    if _am_managed(): return jsonify({"ok":False,"error":"Users and shop mapping are managed in the Access Master Excel. Edit it there (SharePoint) and tap Reload Access Master."}),409
     try:
         email=str((request.get_json(silent=True) or {}).get("email","")).strip().lower()
         if not email:return jsonify({"ok":False,"error":"Email is required."}),400
@@ -1685,6 +1673,7 @@ def admin_user_delete():
 @app.post("/api/admin/mapping/save")
 def admin_mapping_save():
     if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
+    if _am_managed(): return jsonify({"ok":False,"error":"Users and shop mapping are managed in the Access Master Excel. Edit it there (SharePoint) and tap Reload Access Master."}),409
     try:
         p=request.get_json(silent=True) or {}; email=str(p.get("email","")).strip().lower(); raw=p.get("shops",[]) or []
         if not email:return jsonify({"ok":False,"error":"User email is required."}),400
@@ -1888,6 +1877,8 @@ def admin():
     access_counts = {
         "stock_entry": sum(1 for r in users if "stock_entry" in r["access"]),
         "dashboard": sum(1 for r in users if "dashboard" in r["access"]),
+        "sales": sum(1 for r in users if "sales" in r["access"]),
+        "reports": sum(1 for r in users if "reports" in r["access"]),
         "admin": admin_users,
     }
 
@@ -1982,6 +1973,9 @@ def _variance_actor():
 def require_variance_access(fn):
     @functools.wraps(fn)
     def wrapped(*args, **kwargs):
+        if not VARIANCE_ENABLED:
+            if request.path.startswith("/api/"): return jsonify({"ok":False,"error":"Stock Variance is temporarily locked."}),403
+            return render_template("feature_locked.html",page="Stock Variance"),403
         email=_variance_actor()
         if not email:
             if request.path.startswith("/api/"): return jsonify({"ok":False,"error":"Authentication required."}),401
@@ -2143,11 +2137,126 @@ def entry_meta():
             store_stock=stock[stock["Store Name"].astype(str).str.strip()==store].copy()
             store_stock["Stock"]=pd.to_numeric(store_stock.get("Stock",0),errors="coerce").fillna(0)
             available=(store_stock.groupby(["EAN Code","Product Name"],as_index=False)["Stock"].sum().rename(columns={"Stock":"Current Stock"}).to_dict(orient="records"))
-            master_skus=master[["EAN Code","Product Name"]].to_dict(orient="records")
+            if request.args.get("master")!="0": master_skus=master[["EAN Code","Product Name"]].to_dict(orient="records")   # master=0: client reads /api/master-skus.json instead
 
         return jsonify({"ok":True,"stores":stores,"selected_store":store,"available_skus":available,"master_skus":master_skus,"mapping_source":_cache.get("map_source",""),"mapped_email":email})
     except Exception as e:
         return jsonify({"ok":False,"error":str(e)}),500
+
+# ---------------------------------------------------------------------------
+# Field-entry drafts + server-side session timer
+# ---------------------------------------------------------------------------
+ENTRY_SESSION_SECONDS = int(os.getenv("ENTRY_SESSION_SECONDS", "900"))        # 15 minutes
+ENTRY_SESSION_GRACE = int(os.getenv("ENTRY_SESSION_GRACE_SECONDS", "60"))     # tolerance for slow networks at the buzzer
+ENTRY_SESSION_ENFORCE = os.getenv("ENTRY_SESSION_ENFORCE", "0").strip().lower() not in {"0", "false", "no", "off"}
+DRAFT_MAX_ITEMS = 6000
+DRAFT_TTL_SECONDS = 72 * 3600
+
+
+def _entry_scope(payload_or_args):
+    """(email, store) after identity + shop-mapping checks, or (None, error-response)."""
+    email = str(payload_or_args.get("email", "")).strip().lower()
+    store = str(payload_or_args.get("store_name") or payload_or_args.get("store") or "").strip()
+    if not email or not store:
+        return None, (jsonify({"ok": False, "error": "Email and shop are required."}), 400)
+    if not _enforce_identity(email):
+        return None, (jsonify({"ok": False, "error": "The submitted email does not match the signed-in account."}), 403)
+    if not session.get("is_admin"):
+        mp = load_mapping(False)
+        if store not in set(mp.loc[mp["Email ID"] == email, "Store Name"]):
+            return None, (jsonify({"ok": False, "error": "This email is not mapped to the selected shop."}), 403)
+    return (email, store), None
+
+
+def _clean_draft_items(items):
+    out = []
+    for it in (items or [])[:DRAFT_MAX_ITEMS]:
+        if not isinstance(it, dict): continue
+        ean = str(it.get("e", "")).strip()[:40]
+        if not ean: continue
+        try:
+            q = {k: max(0, min(999999, int(float(it.get(k, 0) or 0)))) for k in ("s", "t", "d", "n2", "x")}
+        except (TypeError, ValueError):
+            continue
+        out.append({"e": ean, "n": str(it.get("n", ""))[:200], "s": q["s"], "t": q["t"], "d": q["d"], "n2": q["n2"], "x": q["x"], "a": 1 if it.get("a") else 0})
+    return out
+
+
+def _session_row(con, email, store):
+    return con.execute("SELECT started_at, deadline FROM entry_sessions WHERE email=? AND store_name=?", (email, store)).fetchone()
+
+
+def _clear_entry_state(email, store):
+    db_init()
+    with _db_lock, _db() as con:
+        con.execute("DELETE FROM entry_drafts WHERE email=? AND store_name=?", (email, store))
+        con.execute("DELETE FROM entry_sessions WHERE email=? AND store_name=?", (email, store))
+
+
+@app.route("/api/draft", methods=["GET", "PUT", "DELETE"])
+@require_access("stock_entry")
+def entry_draft():
+    try:
+        args = request.args if request.method in ("GET", "DELETE") else (request.get_json(silent=True) or {})
+        scope, err = _entry_scope(args)
+        if err: return err
+        email, store = scope
+        db_init(); now_ms = int(time.time() * 1000)
+        if request.method == "GET":
+            with _db() as con:
+                row = con.execute("SELECT payload, saved_at FROM entry_drafts WHERE email=? AND store_name=?", (email, store)).fetchone()
+            if row and now_ms - int(row[1]) > DRAFT_TTL_SECONDS * 1000:
+                _clear_entry_state(email, store); row = None
+            if not row: return jsonify({"ok": True, "draft": None, "server_time": now_ms})
+            d = json.loads(row[0]); d["saved_at"] = int(row[1])
+            return jsonify({"ok": True, "draft": d, "server_time": now_ms})
+        if request.method == "DELETE":
+            with _db_lock, _db() as con:
+                con.execute("DELETE FROM entry_drafts WHERE email=? AND store_name=?", (email, store))
+            return jsonify({"ok": True})
+        items = _clean_draft_items(args.get("items"))
+        if not items:
+            with _db_lock, _db() as con:
+                con.execute("DELETE FROM entry_drafts WHERE email=? AND store_name=?", (email, store))
+            return jsonify({"ok": True, "saved_at": None, "server_time": now_ms})
+        try: client_ms = int(args.get("saved_at") or now_ms)
+        except (TypeError, ValueError): client_ms = now_ms
+        saved_at = min(client_ms, now_ms + 60_000)               # never trust a clock that is in the future
+        body = json.dumps({"entry_no": str(args.get("entry_no", ""))[:60], "items": items}, separators=(",", ":"))
+        with _db_lock, _db() as con:
+            # Last write wins, but an older tab/device must not overwrite a newer draft.
+            cur = con.execute("SELECT saved_at FROM entry_drafts WHERE email=? AND store_name=?", (email, store)).fetchone()
+            if cur and int(cur[0]) > saved_at:
+                return jsonify({"ok": True, "saved_at": int(cur[0]), "stale": True, "server_time": now_ms})
+            con.execute("INSERT OR REPLACE INTO entry_drafts(email, store_name, payload, saved_at) VALUES(?,?,?,?)", (email, store, body, saved_at))
+        return jsonify({"ok": True, "saved_at": saved_at, "server_time": now_ms})
+    except Exception as e:
+        return _fail(e)
+
+
+@app.post("/api/entry-session")
+@require_access("stock_entry")
+def entry_session():
+    """Server-side 15-minute timer. action=start keeps a still-running session (so a reload does not reset it);
+    action=extend always restarts the clock."""
+    try:
+        p = request.get_json(silent=True) or {}
+        scope, err = _entry_scope(p)
+        if err: return err
+        email, store = scope
+        action = str(p.get("action", "start")).strip().lower()
+        db_init(); now = time.time()
+        with _db_lock, _db() as con:
+            row = _session_row(con, email, store)
+            if action == "extend" or not row or row[1] < now:
+                deadline = now + ENTRY_SESSION_SECONDS
+                con.execute("INSERT OR REPLACE INTO entry_sessions(email, store_name, started_at, deadline) VALUES(?,?,?,?)", (email, store, now, deadline))
+            else:
+                deadline = row[1]
+        return jsonify({"ok": True, "seconds_left": max(0, int(deadline - now)), "total_seconds": ENTRY_SESSION_SECONDS, "enforced": ENTRY_SESSION_ENFORCE, "server_time": int(now * 1000)})
+    except Exception as e:
+        return _fail(e)
+
 
 def _num(v, default=0.0):
     """Quantity parser: '12', 12.0, '' -> number; garbage / NaN / inf -> ValueError (HTTP 400, not 500)."""
@@ -2160,6 +2269,9 @@ def _num(v, default=0.0):
 MAX_SUBMIT_ROWS = int(os.getenv("MAX_SUBMIT_ROWS", "5000"))
 
 
+QTY_KEYS=("Stock","Tester","Damage","Near Expiry","Expired")   # Total Phy QTY = the sum of all five
+
+
 @app.post("/api/submit")
 @require_access("stock_entry")
 def submit():
@@ -2167,6 +2279,11 @@ def submit():
         payload=request.get_json(silent=True) or {}; email=str(payload.get("email","")).strip().lower(); store=str(payload.get("store_name","")).strip(); rows=payload.get("rows",[])
         if not _enforce_identity(email): return jsonify({"ok":False,"error":"The submitted email does not match the signed-in account."}),403
         if not email or not store or not isinstance(rows,list) or not rows: return jsonify({"ok":False,"error":"Email, shop and at least one SKU are required."}),400
+        if ENTRY_SESSION_ENFORCE and not session.get("is_admin"):
+            db_init()
+            with _db() as _con: _sess=_session_row(_con,email,store)
+            if _sess and time.time() > _sess[1] + ENTRY_SESSION_GRACE:
+                return jsonify({"ok":False,"code":"session_expired","error":"Your 15-minute entry session has ended. Tap 'Keep counting' to continue — your counts are saved."}),409
         if len(rows)>MAX_SUBMIT_ROWS: return jsonify({"ok":False,"error":f"Too many rows (maximum {MAX_SUBMIT_ROWS})."}),400
         mp,master=load_entry_sources(False)
         allowed=set(mp.loc[mp["Email ID"]==email,"Store Name"])
@@ -2184,18 +2301,20 @@ def submit():
             product_name=master_map.get(ean) or store_map.get(ean) or str(r.get("Product Name","" )).strip()
             if not product_name: continue
             try:
-                stock_qty=max(0.0,_num(r.get("Stock",0))); tester_qty=max(0.0,_num(r.get("Tester",0)))
+                q={k:max(0.0,_num(r.get(k,0))) for k in QTY_KEYS}
             except (ValueError, TypeError):
                 return jsonify({"ok":False,"error":f"Invalid quantity for EAN {ean}. Use numbers only."}),400
             if ean in agg:                                   # same SKU twice in one entry: add, never lose stock
-                agg[ean]["Stock"]+=stock_qty; agg[ean]["Tester"]+=tester_qty; agg[ean]["Total"]+=stock_qty+tester_qty
+                for k in QTY_KEYS: agg[ean][k]+=q[k]
+                agg[ean]["Total"]+=sum(q.values())
             else:
-                agg[ean]={"EAN Code":ean,"Product Name":product_name,"Stock":stock_qty,"Tester":tester_qty,"Total":stock_qty+tester_qty}
+                agg[ean]={"EAN Code":ean,"Product Name":product_name,**q,"Total":sum(q.values())}
         cleaned=[r for r in agg.values() if r["Total"]>0]
         if not cleaned: return jsonify({"ok":False,"error":"Please enter quantity for at least one SKU."}),400
         entry_no=str(payload.get("entry_no", "")).strip() or ("STK-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2).upper())
         if entry_already_saved(entry_no):
             # The browser retried (slow network / double tap). The first copy is already stored.
+            _clear_entry_state(email,store)
             return jsonify({"ok":True,"message":"Stock was already submitted.","saved_rows":len(cleaned),"entry_no":entry_no,"duplicate":True})
         actor=str(session.get("user_email") or email).strip().lower()
         payload={"entry_no":entry_no,"email":email,"store_name":store,"rows":cleaned,"submitted_by":actor,"issued_by":actor,"audit_id":"AUD-"+datetime.now().strftime("%Y%m%d-%H%M%S")+"-"+secrets.token_hex(4).upper(),"client_ip":request.headers.get("X-Forwarded-For",request.remote_addr or "").split(",")[0].strip(),"user_agent":request.headers.get("User-Agent","")[:500],"submission_mode":"field_entry"}
@@ -2206,10 +2325,10 @@ def submit():
             saved=int(result.get("saved_rows",len(cleaned)) or 0)
             if saved != len(cleaned):
                 return jsonify({"ok":False,"error":f"Submission mismatch: sent {len(cleaned)} rows but Apps Script saved {saved}.","remote":result}),502
-            remember_submission(entry_no,email,store,cleaned)
+            remember_submission(entry_no,email,store,cleaned); _clear_entry_state(email,store)
             return jsonify({"ok":True,"message":"Stock submitted successfully.","saved_rows":saved,"entry_no":entry_no,"remote":result})
         saved=save_local_submission(payload)
-        remember_submission(entry_no,email,store,cleaned)
+        remember_submission(entry_no,email,store,cleaned); _clear_entry_state(email,store)
         return jsonify({"ok":True,"message":"Stock submitted successfully.","saved_rows":saved,"entry_no":entry_no})
     except Exception as e: return _fail(e)
 
@@ -2720,7 +2839,7 @@ def submissions():
         latest = df.groupby("_k")["_ts"].max().sort_values(ascending=False, na_position="last").head(HISTORY_MAX_ENTRIES).index
         df = df[df["_k"].isin(latest)].copy()
         df["submitted_at"] = [_iso(t, a) for t, a in zip(df["_ts"], df["submitted_at"])]
-        out = df[["entry_no", "submitted_at", "email", "store_name", "ean_code", "product_name", "stock", "tester", "total"]]
+        out = df[["entry_no", "submitted_at", "email", "store_name", "ean_code", "product_name", "stock", "tester", "damage", "near_expiry", "expired", "total"]]
         return jsonify({"ok": True, "records": json_records(out), "warning": _subs.get("error", "")})
     except Exception as e:
         return _fail(e)
@@ -2794,3 +2913,15 @@ def _warmup():
 
 if os.getenv("WARMUP", "1").strip().lower() not in {"0", "false", "no"} and not os.getenv("PYTEST_CURRENT_TEST"):
     threading.Thread(target=_warmup, daemon=True, name="warmup").start()
+
+
+# Master-SKU JSON feed, Stock Reports and Sales Dashboard live in extras.py
+import sys as _sys
+import extras as _extras
+_extras.register(_sys.modules[__name__])
+
+# Modern Trade workspace (mounted under /mt) and the email-OTP sign-in
+import mt_app as _mt
+app.register_blueprint(_mt.mt_bp)
+import auth_otp as _auth_otp
+_auth_otp.register(_sys.modules[__name__])

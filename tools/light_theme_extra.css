@@ -1,0 +1,11 @@
+/* hand-written light-theme tweaks (appended to the generated file) */
+html[data-theme="light"]{color-scheme:light;background:#f6f6f8}
+html[data-theme="light"] body{background:#f6f6f8}
+html[data-theme="light"] div[_echarts_instance_] canvas,html[data-theme="light"] .chart canvas{filter:invert(1) hue-rotate(180deg)}
+html[data-theme="light"] .theme-toggle{background:#fff;color:#1b1b1f;border-color:#d6d6dc}
+html[data-theme="light"] .sidebar .logo-tile{background:#0b0b0b;border-color:#262626}
+html[data-theme="light"] ::selection{background:rgba(255,43,138,.22)}
+html[data-theme="light"] .menu-toggle,html[data-theme="light"] #entryMenu{color:#1b1b1f!important;background:#fff!important;border:1px solid #d6d6dc!important;font-size:20px;line-height:1}
+html[data-theme="light"] .renee-mobile-logo{background:#0b0b0b;border-radius:10px;padding:3px 8px;height:38px;width:auto}
+html[data-theme="light"] .qf-stock>span{color:#15803d!important}html[data-theme="light"] .qf-tester>span{color:#4338ca!important}html[data-theme="light"] .qf-damage>span{color:#b45309!important}html[data-theme="light"] .qf-nearexp>span{color:#c2410c!important}html[data-theme="light"] .qf-expired>span{color:#b91c1c!important}html[data-theme="light"] .qf-total>span{color:#be185d}
+html[data-theme="light"] .qf-total strong{color:#1b1b1f;background:#fdf0f6}

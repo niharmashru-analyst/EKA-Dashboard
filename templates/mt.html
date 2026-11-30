@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CORMATE · Modern Trade</title>
+  <link rel="icon" href="/mt/static/brand/cormate-icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="/mt/static/brand/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/mt/static/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/mt/static/brand/manifest.webmanifest">
+  <meta name="theme-color" content="#050505">
+  <meta name="application-name" content="CORMATE">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/mt/static/vendor/leaflet.css">
+  <link rel="stylesheet" href="/mt/static/style.css?v={{ v }}">
+</head>
+<body>
+
+<!-- ============ LOGIN (top-level, never inside the hidden app shell) ============ -->
+<!-- ============ APP SHELL ============ -->
+<div id="app-shell" class="app-shell hidden">
+  <div class="nav-backdrop" id="nav-backdrop"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand"><img src="/mt/static/brand/cormate-wordmark-white.svg" alt="CORMATE"><div class="workspace-tag">Modern Trade</div></div>
+    <nav id="nav">
+      <div class="nav-group hidden" data-group="sales">Sales</div>
+      <button class="nav-item hidden" data-view="sales" data-group="sales" id="nav-sales"><span class="nav-ico">▤</span>Tertiary Analysis</button>
+      <button class="nav-item hidden" data-view="dispatch" data-group="sales" id="nav-dispatch"><span class="nav-ico">⇪</span>Primary &amp; Dispatch</button>
+      <button class="nav-item hidden" data-view="tester" data-group="sales" id="nav-tester"><span class="nav-ico">✚</span>Tester Request</button>
+      <div class="nav-group hidden" data-group="hr">HR</div>
+      <button class="nav-item hidden" data-view="vacancy" data-group="hr" id="nav-vacancy"><span class="nav-ico">◎</span>Vacancy Dashboard</button>
+      <button class="nav-item hidden" data-view="manage" data-group="hr" id="nav-manage"><span class="nav-ico">✎</span>Vacancy Management</button>
+      <button class="nav-item hidden" data-view="requests" data-group="hr" id="nav-requests"><span class="nav-ico">☰</span>My Requests</button>
+      <button class="nav-item hidden" data-view="cost" data-group="hr" id="nav-cost"><span class="nav-ico">₹</span>Cost Analysis</button>
+      <div class="nav-group hidden" data-group="admin">Admin</div>
+      <button class="nav-item hidden" data-view="admin" data-group="admin" id="nav-admin"><span class="nav-ico">✓</span>Admin Panel <span class="nav-badge hidden" id="pending-badge">0</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-chip"><div class="avatar" id="user-avatar">?</div><div><div id="user-name" class="user-name"></div><div id="user-role" class="user-role"></div></div></div>
+      <button class="btn ghost block" id="switch-btn" style="margin-bottom:8px">⇄ Switch workspace</button>
+      <button class="btn ghost block" id="logout-btn">Log out</button>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar">
+      <button class="menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+      <div class="topbar-title"><div class="page-eyebrow" id="page-eyebrow"></div><h1 class="page-title" id="page-title"></h1></div>
+      <div class="top-meta"><span id="ist-clock" class="clock"></span><button class="btn ghost sm" id="refresh-btn" type="button" title="Re-download the latest Excel from SharePoint and update requests"><span class="refresh-ico">⟳</span> Refresh data</button><button id="source-chip" class="source-chip" type="button"></button></div>
+    </header>
+    <div id="source-banner" class="source-banner hidden" role="alert">
+      <div><b>Showing the bundled sample workbook, not your live Excel.</b>
+        <div id="source-banner-text"></div></div>
+      <div class="sb-actions"><button class="btn ghost sm hidden" id="source-banner-fix" type="button">Open data source</button><button class="icon-btn" id="source-banner-close" type="button" title="Hide">×</button></div>
+    </div>
+
+    <main>
+      <!-- ---------------- SALES ---------------- -->
+      <section id="view-sales" class="view hidden">
+        <div class="kpi-grid kpi-5">
+          <div class="kpi"><span class="kpi-label">Outlets</span><strong id="k-total">—</strong><span class="kpi-note" id="k-total-note"></span></div>
+          <div class="kpi"><span class="kpi-label">Active outlets</span><strong id="k-active">—</strong><span class="kpi-note" id="k-active-note"></span></div>
+          <div class="kpi accent"><span class="kpi-label">L3M sales avg / month</span><strong id="k-l3">—</strong><span class="kpi-note" id="k-l3-period"></span></div>
+          <div class="kpi"><span class="kpi-label">L6M sales avg / month</span><strong id="k-l6">—</strong><span class="kpi-note" id="k-l6-period"></span></div>
+          <div class="kpi"><span class="kpi-label">Last completed month</span><strong id="k-last">—</strong><span class="kpi-note" id="k-last-note"></span></div>
+        </div>
+
+        <div class="filters" id="sales-filters">
+          <select id="f-region"><option value="">All regions</option></select>
+          <select id="f-state"><option value="">All states</option></select>
+          <select id="f-city"><option value="">All cities</option></select>
+          <select id="f-status"><option value="">All statuses</option><option>Active</option><option>Closed</option></select>
+          <select id="f-type"><option value="">All outlet types</option></select>
+          <select id="f-manned"><option value="">Manned + Unmanned</option><option>Manned</option><option>Unmanned</option></select>
+          <button class="btn link" id="f-reset">Reset filters</button>
+        </div>
+
+        <div class="card chart-card">
+          <div class="card-head"><div><h3>Network sales trend</h3><p class="muted" id="trend-sub">Target vs achievement · filtered outlets · completed months</p></div>
+            <div class="legend"><span><i class="sw sw-ach"></i>Achievement</span><span><i class="sw sw-tgt"></i>Target</span></div></div>
+          <div class="chart-box tall"><canvas id="trend-chart"></canvas></div>
+        </div>
+
+        <div class="results-layout" id="results-layout">
+          <div class="card results-panel">
+            <div class="search-wrap"><span class="search-icon">⌕</span>
+              <input id="search" placeholder="Search OL code, outlet, city, chain… (e.g. OL0673 or Ahmedabad shoppers)" autocomplete="off">
+              <button id="clear-search" class="icon-btn" title="Clear">×</button></div>
+            <div class="list-head"><span id="result-count">Loading outlets…</span>
+              <label class="sort">Sort <select id="sort"><option value="relevance">Best match / name</option><option value="code">Outlet code</option><option value="l3">L3M avg ↓</option><option value="l6">L6M avg ↓</option><option value="last">Last month ↓</option></select></label></div>
+            <div class="compare-bar hidden" id="compare-bar"><span id="compare-count"></span><button class="btn primary sm" id="compare-btn">Compare</button><button class="btn ghost sm" id="compare-clear">Clear</button></div>
+            <div id="outlet-list" class="outlet-list"></div>
+          </div>
+          <div class="card profile-panel" id="profile-panel"></div>
+        </div>
+      </section>
+
+      <!-- ---------------- VACANCY DASHBOARD ---------------- -->
+      <section id="view-vacancy" class="view hidden">
+        <div class="filters" id="vac-filters">
+          <select id="v-region"><option value="">All regions</option></select>
+          <select id="v-state"><option value="">All states</option></select>
+          <select id="v-city"><option value="">All cities</option></select>
+          <select id="v-channel"><option value="">All channels</option></select>
+          <select id="v-manned"><option value="">Manned + Unmanned</option><option>Manned</option><option>Unmanned</option></select>
+          <select id="v-status"><option value="">All outlets</option><option value="vacant">Has vacancy</option><option value="filled">No vacancy</option><option value="pending">Pending approval</option><option value="closed30">Closed in last 30 days</option><option value="closed90">Closed in last 90 days</option></select>
+          <select id="v-age"><option value="">Any ageing</option><option value="0-15">0–15 days</option><option value="16-30">16–30 days</option><option value="31-60">31–60 days</option><option value="61-90">61–90 days</option><option value="90+">90+ days</option><option value="No date">No date</option></select>
+          <input id="v-search" placeholder="Search outlet / code / city">
+          <button class="btn link" id="v-reset">Reset filters</button>
+        </div>
+        <div class="kpi-grid kpi-6" id="vac-kpis"></div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Approved BA vs vacancy</h3><p class="muted" id="avv-sub">Vacancy rate = open vacancies ÷ approved BA</p></div>
+            <div class="table-tools"><div class="legend"><span><i class="sw-box" style="background:#2a78d6"></i>Approved BA</span><span><i class="sw-box" style="background:#eb6834"></i>Vacancy</span></div>
+              <label class="sort">By <select id="avv-group"><option value="region">Region</option><option value="channel">Channel</option><option value="state">State</option><option value="category">Outlet category</option></select></label></div></div>
+          <div class="chart-box" id="avv-box"><canvas id="c-avv"></canvas></div>
+        </div>
+
+        <div class="vac-grid">
+          <div class="card map-card">
+            <div class="card-head"><div><h3>Vacancies across India</h3><p class="muted">Click a state to filter. Darker = higher.</p></div>
+              <select id="map-metric"><option value="vacancy">Open vacancies</option><option value="vacancy_pct">Vacancy %</option><option value="ageing">Avg vacancy age</option><option value="l3m_avg">L3M sales (outlets with vacancy)</option></select></div>
+            <div id="india-map"></div>
+            <div class="map-scale" id="map-scale"></div>
+          </div>
+          <div class="card"><div class="card-head"><div><h3>Open vacancies by channel</h3><p class="muted">Click a bar to filter</p></div></div><div class="chart-box"><canvas id="c-vac-channel"></canvas></div></div>
+          <div class="card"><div class="card-head"><h3>Vacancy ageing</h3><p class="muted">Open vacancies by days since vacant</p></div><div class="chart-box"><canvas id="c-age"></canvas></div></div>
+          <div class="card"><div class="card-head"><h3>Open vacancies by state</h3><p class="muted">Top 10</p></div><div class="chart-box"><canvas id="c-vac-state"></canvas></div></div>
+          <div class="card"><div class="card-head"><h3>Highest-selling outlets with a vacancy</h3><p class="muted" id="c-high-sub">L3M sales avg / month</p></div><div class="chart-box"><canvas id="c-high"></canvas></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Channel-wise vacancy report</h3><p class="muted">Follows the filters above · click a channel to filter the dashboard</p></div>
+            <button class="btn ghost sm" id="channel-export" type="button">Download CSV</button></div>
+          <div class="table-wrap"><table class="data-table" id="channel-table"></table></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3>Outlet vacancy detail</h3><p class="muted" id="vac-count"></p></div>
+            <div class="table-tools"><div class="search-wrap table-search"><span class="search-icon">⌕</span><input id="vac-table-search" placeholder="Search this table: outlet, OL code, city, state, remarks…" autocomplete="off"><button id="vac-table-clear" class="icon-btn" title="Clear" type="button">×</button></div>
+            <button class="btn ghost sm" id="vac-export">Download CSV</button></div></div>
+          <div id="vac-pending-note" class="message warn hidden"></div>
+          <div class="table-wrap"><table class="data-table" id="vac-table">
+            <thead><tr>
+              <th data-sort="outlet_name">Outlet</th><th data-sort="outlet_code">OL code</th><th data-sort="city">City</th><th data-sort="state">State</th>
+              <th data-sort="approved_ba" class="num">Approved</th><th data-sort="active_ba" class="num">Active</th><th data-sort="on_notice" class="num">Notice</th>
+              <th data-sort="on_leave" class="num">Leave</th><th data-sort="vacancy" class="num">Vacancy</th><th data-sort="offered" class="num">Offered</th>
+              <th data-sort="ageing_days" class="num">Age (days)</th><th data-sort="closed_on_iso" class="num">Closed on</th><th data-sort="l3m_avg" class="num">L3M avg</th><th data-sort="last_month_sales" class="num" id="th-last">Last month</th>
+              <th>Remarks</th><th class="edit-col"></th></tr></thead>
+            <tbody id="vac-body"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- ---------------- VACANCY MANAGEMENT (HR edit) ---------------- -->
+      <section id="view-manage" class="view hidden">
+        <div class="manage-layout">
+          <div class="card">
+            <h3>1 · Find the outlet</h3>
+            <p class="muted">Type an OL code or part of the outlet name, then pick it from the list.</p>
+            <div class="row">
+              <input id="m-outlet" list="m-outlet-list" placeholder="e.g. OL0360 or Shoppers Stop Calicut" autocomplete="off">
+              <datalist id="m-outlet-list"></datalist>
+              <button class="btn primary" id="m-fetch">Fetch</button>
+            </div>
+            <div id="m-outlet-card" class="outlet-summary hidden"></div>
+          </div>
+
+          <form class="card hidden" id="m-form">
+            <div class="card-head"><h3>2 · Update vacancy</h3><span class="pill" id="m-type-pill"></span></div>
+            <div id="m-pending" class="message warn hidden"></div>
+            <div class="form-grid">
+              <label>Approved BA<input type="number" min="0" step="1" id="m-approved_ba" data-field="approved_ba"></label>
+              <label>Active BA<input type="number" min="0" step="1" id="m-active_ba" data-field="active_ba"></label>
+              <label>Vacancy<input type="number" min="0" step="1" id="m-vacancy" data-field="vacancy"><small id="m-vac-hint" class="hint"></small></label>
+              <label>On notice<input type="number" min="0" step="1" id="m-on_notice" data-field="on_notice"></label>
+              <label>On leave<input type="number" min="0" step="1" id="m-on_leave" data-field="on_leave"></label>
+              <label>Offered / joining<input type="number" min="0" step="1" id="m-offered" data-field="offered"></label>
+              <label>Vacancy since<input type="date" id="m-vacancy_since" data-field="vacancy_since"></label>
+              <label>Vacancy closed on<input type="date" id="m-closed_on" data-field="closed_on"><small class="hint">When the BA joined. Auto-fills today if you reduce the vacancy.</small></label>
+            </div>
+            <label class="block-label"><span>Remarks / reason for change <span class="req">*</span></span>
+              <textarea id="m-remarks" data-field="remarks" rows="3" placeholder="e.g. BA resigned on 15 Nov, replacement offered, joining 1 Dec"></textarea></label>
+            <div class="diff-preview" id="m-diff"></div>
+            <div class="form-actions"><button class="btn ghost" type="button" id="m-cancel">Clear</button><button class="btn primary" type="submit" id="m-submit">Submit for approval</button></div>
+            <div id="m-message" class="message"></div>
+          </form>
+        </div>
+        <p class="muted small">HR can only change vacancy fields. Outlet master and sales data are maintained by the admin in the master Excel. Every change goes to the admin for approval before it shows on the dashboard.</p>
+      </section>
+
+      <!-- ---------------- PRIMARY & DISPATCH ---------------- -->
+      <section id="view-dispatch" class="view hidden">
+        <div class="filters" id="d-filters">
+          <select id="d-month" title="Month of invoice (primary) / order"><option value="">All months</option></select>
+          <select id="d-zone"><option value="">All zones</option></select>
+          <select id="d-channel"><option value="">All channels</option></select>
+          <select id="d-cat"><option value="">FG + Testers</option><option value="FG">FG only</option><option value="TESTER">Testers only</option></select>
+          <select id="d-status"><option value="">All statuses</option><option>Pending Billing</option><option>Pending Dispatch</option><option>Pending Delivery</option><option>Done</option></select>
+          <input id="d-search" placeholder="Search customer, order ID, invoice no., OL code…">
+          <button class="btn link" id="d-reset">Reset filters</button>
+        </div>
+        <div id="d-msg" class="message warn hidden"></div>
+        <div id="d-body">
+          <div class="kpi-grid" id="d-kpis"></div>
+          <div class="card">
+            <div class="card-head"><div><h3>Daily primary (invoice value)</h3><p class="muted" id="d-daily-sub"></p></div></div>
+            <div class="chart-box"><canvas id="d-daily"></canvas></div>
+          </div>
+          <div class="vac-grid">
+            <div class="card"><div class="card-head"><div><h3>Ordered vs invoiced by channel</h3><p class="muted">Fill rate % shown under each channel (invoiced orders only)</p></div>
+              <div class="legend"><span><i class="sw-box" style="background:#9ec5f4"></i>Ordered</span><span><i class="sw-box" style="background:#2a78d6"></i>Invoiced (primary)</span></div></div>
+              <div class="chart-box" id="d-ch-box"><canvas id="d-channel-chart"></canvas></div></div>
+            <div class="card"><div class="card-head"><div><h3>Primary by zone</h3><p class="muted">Invoice value</p></div></div>
+              <div class="chart-box"><canvas id="d-zone-chart"></canvas></div></div>
+            <div class="card"><div class="card-head"><div><h3>Order pipeline</h3><p class="muted">Order value at each stage · click to filter</p></div></div>
+              <div class="chart-box"><canvas id="d-pipe-chart"></canvas></div></div>
+            <div class="card"><div class="card-head"><div><h3>Turnaround (average days)</h3><p class="muted">From the order, invoice, dispatch and delivery dates</p></div></div>
+              <div class="chart-box"><canvas id="d-tat-chart"></canvas></div></div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><div><h3 id="d-table-title">Outlet / customer-wise primary</h3><p class="muted" id="d-table-sub"></p></div>
+              <div class="table-tools">
+                <div class="seg" id="d-mode"><button class="seg-btn active" data-mode="outlet" type="button">By outlet / customer</button><button class="seg-btn" data-mode="pending" type="button">Pending orders</button><button class="seg-btn" data-mode="orders" type="button">All orders</button></div>
+                <button class="btn ghost sm" id="d-export" type="button">Download CSV</button></div></div>
+            <div class="table-wrap"><table class="data-table" id="d-table"></table></div>
+          </div>
+          <div class="card" id="sku-card">
+            <div class="card-head"><div><h3>SKU-wise primary</h3><p class="muted" id="sku-sub"></p></div>
+              <label class="sort">Chart <select id="sku-chart-metric"><option value="ia">Top SKUs by invoiced value</option><option value="short">Top SKUs by short-supplied value</option><option value="pa">Top SKUs by pending-billing value</option></select></label></div>
+            <div id="sku-msg" class="message warn hidden"></div>
+            <div class="chart-box" id="sku-box"><canvas id="sku-chart"></canvas></div>
+            <div class="card-head" style="margin-top:16px"><div></div>
+              <div class="table-tools"><div class="search-wrap table-search"><span class="search-icon">⌕</span><input id="sku-search" placeholder="Search SKU code or name…" autocomplete="off"></div>
+                <button class="btn ghost sm" id="sku-export" type="button">Download CSV</button></div></div>
+            <div class="table-wrap"><table class="data-table" id="sku-table"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- TESTER REQUEST ---------------- -->
+      <section id="view-tester" class="view hidden">
+        <div id="t-files-msg" class="message warn hidden"></div>
+        <div class="t-steps">
+          <div class="card t-step" id="t-step-stores">
+            <div class="card-head"><div><span class="t-num">1</span><h3>Chain &amp; stores</h3><p class="muted">Pick the chain, then one, several or all of its stores. Or pick none and the store column of the tester sheet is used.</p></div></div>
+            <div class="t-row">
+              <label class="block-label">Chain Name<select id="t-chain"><option value="">Choose a chain…</option></select></label>
+            </div>
+            <div class="t-row t-store-row">
+              <div class="search-wrap t-store-search"><span class="search-icon">⌕</span><input id="t-store-q" placeholder="Choose a chain first" autocomplete="off" disabled></div>
+              <button class="btn ghost sm" id="t-store-all" type="button" disabled>Select all</button>
+              <button class="btn link" id="t-store-clear" type="button" disabled>Clear</button>
+            </div>
+            <div class="t-results hidden" id="t-store-results"></div>
+            <div class="t-chips" id="t-chips"><span class="muted">No stores selected: the store column of the tester sheet will be used.</span></div>
+          </div>
+
+          <div class="card t-step" id="t-step-po">
+            <div class="card-head"><div><span class="t-num">2</span><h3>PO file</h3><p class="muted">Gives PO No, PO Date, PO Qty and PO Amount, matched on EAN + store. Optional.</p></div></div>
+            <div class="t-upload" data-kind="po"></div>
+          </div>
+
+          <div class="card t-step" id="t-step-tester">
+            <div class="card-head"><div><span class="t-num">3</span><h3>Tester requirement</h3><p class="muted">EAN is required. Its store column is used only when no store is picked in step 1; if you pick stores, they win.</p></div></div>
+            <div class="t-upload" data-kind="tester"></div>
+          </div>
+        </div>
+
+        <div class="card t-generate">
+          <div><b id="t-gen-hint">Pick a chain, stores and the tester sheet to generate.</b><div class="muted" id="t-gen-sub"></div></div>
+          <button class="btn primary" id="t-generate" type="button" disabled>Generate request</button>
+        </div>
+        <div id="t-gen-msg" class="message"></div>
+
+        <div class="card hidden" id="t-result">
+          <div class="card-head"><div><h3>Tester request</h3><p class="muted" id="t-result-sub"></p></div>
+            <div class="table-tools"><a class="btn primary sm" id="t-dl-xlsx" href="#">Download Excel</a><a class="btn ghost sm" id="t-dl-csv" href="#">Download CSV</a></div></div>
+          <div class="t-summary" id="t-summary"></div>
+          <div class="table-wrap t-table-wrap"><table class="data-table t-table" id="t-table"></table></div>
+          <p class="muted small" id="t-table-note"></p>
+        </div>
+      </section>
+
+      <!-- ---------------- COST ANALYSIS (Admin + HR) ---------------- -->
+      <section id="view-cost" class="view hidden">
+        <div class="filters" id="cost-filters">
+          <select id="c-period"><option value="1">Last completed month</option><option value="3" selected>Last 3 months</option><option value="6">Last 6 months</option><option value="12">Last 12 months</option><option value="0">All months in file</option></select>
+          <select id="c-basis" title="Which CTC column to use"><option value="calc" selected>Actual CTC (Calculated)</option><option value="paid">Full-month CTC (Paid)</option></select>
+          <select id="cf-region"><option value="">All regions</option></select>
+          <select id="cf-state"><option value="">All states</option></select>
+          <select id="cf-channel"><option value="">All channels</option></select>
+          <label class="inline-field">Flag cost-to-sales above <input id="c-threshold" type="number" min="1" max="200" step="1" value="20">%</label>
+          <button class="btn link" id="c-reset">Reset filters</button>
+        </div>
+        <div id="cost-msg" class="message warn hidden"></div>
+        <div id="cost-body">
+          <div class="kpi-grid" id="cost-kpis"></div>
+          <div class="vac-grid">
+            <div class="card"><div class="card-head"><div><h3>Monthly BA cost</h3><p class="muted" id="c-cost-month-sub">CTC paid per month</p></div>
+              <div class="legend" id="c-cost-legend"><span><i class="sw-box" style="background:#2a78d6"></i>CTC</span><span class="inc-only"><i class="sw-box" style="background:#1baf7a"></i>Incentive</span></div></div>
+              <div class="chart-box"><canvas id="c-cost-month"></canvas></div></div>
+            <div class="card"><div class="card-head"><div><h3>Cost-to-sales % by month</h3><p class="muted">BA cost ÷ sales of the same outlets · dashed line = your flag level</p></div></div>
+              <div class="chart-box"><canvas id="c-c2s-month"></canvas></div></div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><div><h3>Cost-to-sales % by group</h3><p class="muted" id="c-group-sub"></p></div>
+              <label class="sort">By <select id="c-group"><option value="channel">Channel</option><option value="region">Region</option><option value="state">State</option></select></label></div>
+            <div class="chart-box" id="c-group-box"><canvas id="c-c2s-group"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 id="c-table-title">Outlet-wise cost vs sales</h3><p class="muted" id="c-table-sub"></p></div>
+              <div class="table-tools">
+                <div class="seg" id="c-mode"><button class="seg-btn active" data-mode="outlet" type="button">Outlet view</button><button class="seg-btn" data-mode="ba" type="button">BA view</button></div>
+                <div class="search-wrap table-search"><span class="search-icon">⌕</span><input id="c-search" placeholder="Search outlet, OL code, BA, city…" autocomplete="off"></div>
+                <label class="inline-field"><input type="checkbox" id="c-only-flag"> Only flagged</label>
+                <button class="btn ghost sm" id="c-export" type="button">Download CSV</button></div></div>
+            <div class="table-wrap"><table class="data-table" id="c-table"></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------------- MY REQUESTS ---------------- -->
+      <section id="view-requests" class="view hidden">
+        <div class="card"><div class="card-head"><h3>Requests I've submitted</h3><button class="btn ghost sm" id="req-refresh">Refresh</button></div>
+          <div id="my-requests" class="request-list">Loading…</div></div>
+      </section>
+
+      <!-- ---------------- ADMIN ---------------- -->
+      <section id="view-admin" class="view hidden">
+        <div class="tabs" id="admin-tabs">
+          <button class="tab active" data-tab="pending">Pending <span class="tab-count" id="tab-pending-count">0</span></button>
+          <button class="tab" data-tab="history">All requests</button>
+          <button class="tab" data-tab="audit">Audit log</button>
+          <button class="tab" data-tab="data">Data source</button>
+        </div>
+        <div id="admin-sync-note" class="message warn hidden"></div>
+        <div class="tab-panel" id="tab-pending"></div>
+        <div class="tab-panel hidden" id="tab-history"></div>
+        <div class="tab-panel hidden" id="tab-audit"></div>
+        <div class="tab-panel hidden" id="tab-data">
+          <div class="card">
+            <h3>Current data</h3>
+            <div id="data-status" class="status-grid">Loading…</div>
+            <div class="form-actions left"><button class="btn primary" id="refresh-data">Refresh from SharePoint now</button>
+              <a class="btn ghost" href="/mt/api/change-requests-export">Export requests &amp; audit to Excel</a></div>
+            <div id="refresh-message" class="message"></div>
+          </div>
+          <div class="card">
+            <h3>Salary &amp; incentive file</h3>
+            <div id="cost-status" class="status-grid"></div>
+            <p class="muted">Set <code>COST_EXCEL_URL</code> in Render for the permanent link. To test now, upload the file here; an upload lasts until the server restarts. Use <b>MT_BA_Cost_Template.xlsx</b> (in the ZIP) as the format.</p>
+            <label class="block-label">Upload salary / incentive workbook<input type="file" id="cost-file" accept=".xlsx"></label>
+            <div class="form-actions left"><button class="btn ghost" id="cost-upload" type="button">Upload</button></div>
+            <div id="cost-upload-msg" class="message"></div>
+          </div>
+          <div class="card">
+            <h3>Dispatch tracker file</h3>
+            <div id="disp-status" class="status-grid"></div>
+            <p class="muted">Set <code>DISPATCH_EXCEL_URL</code> (and <code>DISPATCH_SKU_EXCEL_URL</code> for the SKU-wise file) in Render for the permanent links. To test now, upload the tracker here; an upload lasts until the server restarts.</p>
+            <label class="block-label">Upload dispatch tracker<input type="file" id="disp-file" accept=".xlsx"></label>
+            <div class="form-actions left"><button class="btn ghost" id="disp-upload" type="button">Upload</button></div>
+            <div id="disp-upload-msg" class="message"></div>
+            <label class="block-label">Upload SKU-wise tracker (optional, adds SKU analysis)<input type="file" id="sku-file" accept=".xlsx"></label>
+            <div class="form-actions left"><button class="btn ghost" id="sku-upload" type="button">Upload SKU file</button></div>
+            <div id="sku-upload-msg" class="message"></div>
+          </div>
+          <div class="card">
+            <h3>Tester Request files</h3>
+            <div id="tester-status" class="status-grid"></div>
+            <p class="muted">Set <code>TESTER_DT_EXCEL_URL</code>, <code>TESTER_FULFILMENT_EXCEL_URL</code>, <code>SKU_MASTER_EXCEL_URL</code> and <code>OUTLET_MASTER_EXCEL_URL</code> in Render for the permanent links. To test now, upload a file here; an upload lasts until "Refresh from SharePoint now" or a server restart.</p>
+            <div class="form-grid">
+              <label class="block-label">File<select id="tester-kind"><option value="dt">Testers - DT</option><option value="ful">Testers_Fulfilment_Data</option><option value="sku">SKU_Master</option><option value="outlets">Outlet_Mapping_Final</option></select></label>
+              <label class="block-label">Workbook<input type="file" id="tester-file" accept=".xlsx"></label>
+            </div>
+            <div class="form-actions left"><button class="btn ghost" id="tester-upload" type="button">Upload</button></div>
+            <div id="tester-upload-msg" class="message"></div>
+          </div>
+          <details class="card">
+            <summary><h3>Temporary override: load a different workbook</h3></summary>
+            <p class="muted">Use only for testing. An override lasts until you click "Refresh from SharePoint now" or the server restarts.</p>
+            <label class="block-label">SharePoint / OneDrive link<input id="override-url" placeholder="Paste a sharing link"></label>
+            <div class="form-actions left"><button class="btn ghost" id="override-link">Load link</button></div>
+            <label class="block-label">Or upload a workbook<input type="file" id="override-file" accept=".xlsx"></label>
+            <div class="form-actions left"><button class="btn ghost" id="override-upload">Upload</button></div>
+            <div id="override-message" class="message"></div>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer><span>CORMATE · Modern Trade</span><span>L3M / L6M use completed months only (current month excluded) · India Standard Time</span></footer>
+  </div>
+</div>
+
+<div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+<script src="/mt/static/vendor/chart.umd.min.js"></script>
+<script src="/mt/static/vendor/chartjs-plugin-datalabels.min.js"></script>
+<script src="/mt/static/vendor/leaflet.js"></script>
+<script src="/mt/static/app.js?v={{ v }}"></script>
+</body>
+</html>
