@@ -213,7 +213,7 @@ html[data-theme] body.entry-body .last-submission-panel *,html[data-theme] body.
 html[data-theme] body.entry-body .last-submission-panel .last-sub,html[data-theme] body.entry-body .last-sub{background:var(--u-surface2)!important;border:0!important;border-radius:18px!important}
 html[data-theme] body.entry-body .entry-mobilebar #entryMenu{flex:0 0 46px;margin:0!important;min-width:46px}
 html[data-theme] body.entry-body .entry-mobilebar{gap:12px}
-html[data-theme] body.entry-body .last-submission-panel button,html[data-theme] body.entry-body .last-submission-panel .toggle{background:var(--u-surface2)!important;color:var(--u-text)!important;border:0!important;border-radius:50%!important}
+html[data-theme] body.entry-body .last-submission-panel .last-sub-head button,html[data-theme] body.entry-body .last-submission-panel .toggle{background:var(--u-surface2)!important;color:var(--u-text)!important;border:0!important;border-radius:50%!important}
 
 /* =====================================================================
    GLOBAL — same look on every page (login, workspace, dashboard, sales,
@@ -442,7 +442,7 @@ html[data-theme] body .sidebar .logo-tile{background:#000!important;border:0!imp
 html[data-theme] body .sidebar .logo-tile img{width:100%;max-width:200px;height:auto;aspect-ratio:21/10;object-fit:contain;image-rendering:auto;filter:none!important}
 
 /* ===== v3.5 — CORMATE branding ===== */
-html[data-theme] body .sidebar .logo-tile img{aspect-ratio:450/160!important;max-width:210px;padding:2px 0}
+html[data-theme] body .sidebar .logo-tile img{aspect-ratio:900/240!important;max-width:210px;padding:2px 0}
 html[data-theme] body .mark{background:#000!important;padding:6px!important;display:grid;place-items:center;width:64px;height:64px;border-radius:20px!important;overflow:hidden}
 html[data-theme] body .mark img{width:100%;height:100%;object-fit:contain;display:block}
 html[data-theme] body .choose-logo{display:block;height:52px;width:auto;margin:0 0 18px;background:#000;border-radius:16px;padding:6px 14px}
@@ -464,3 +464,22 @@ html[data-theme] body.landing{margin:0}
 html[data-theme] .lp-card.dl h2{color:#fff!important}
 html[data-theme] .lp-card.web h2{color:#111!important}
 html[data-theme] body.landing{background:#e9e9eb!important;max-width:none!important;width:100%!important}
+
+/* ===== v3.7 — mobile top bar alignment (real Android WebView): 3-column grid, nothing absolute ===== */
+@media(max-width:700px){
+  html[data-theme] body.entry-body .entry-mobilebar,html[data-theme] body.entry-body.entry-body .entry-mobilebar{display:grid!important;grid-template-columns:46px minmax(0,1fr) auto!important;align-items:center!important;gap:10px!important;margin:0 0 16px!important;padding:0!important;min-height:46px;position:static!important;height:auto!important;border:0!important;background:transparent!important}
+  html[data-theme] body.entry-body .entry-mobilebar #entryMenu,html[data-theme] body.entry-body .entry-mobilebar .menu-toggle{position:relative!important;left:auto!important;top:auto!important;right:auto!important;margin:0!important;width:46px!important;height:46px!important;grid-column:1;grid-row:1;transform:none!important}
+  html[data-theme] body.entry-body .entry-mobilebar .renee-mobile-logo,html[data-theme] body.entry-body .entry-mobilebar .cormate-logo{grid-column:2;grid-row:1;justify-self:start!important;margin:0!important;height:40px!important;width:auto!important;max-width:100%;position:static!important}
+  html[data-theme] body.entry-body .entry-mobilebar .section-switch-mobile{grid-column:3;grid-row:1;white-space:nowrap!important;margin:0!important;padding:0 14px!important;height:40px;display:inline-flex;align-items:center;font-size:12.5px!important}
+  html[data-theme] body.entry-body .entry-shell.with-side{padding-top:calc(14px + env(safe-area-inset-top,0px))!important}
+  html[data-theme] body.entry-body .entry-card h1{font-size:32px!important;margin-top:4px!important}
+}
+html[data-theme] body.entry-body .last-sub-grid{background:transparent!important;border-radius:0!important;padding:8px 10px 12px!important;display:grid;gap:8px}
+html[data-theme] body.entry-body .last-sub-item{background:#f3f3f5!important;border:0!important;border-radius:20px!important;padding:14px 16px!important}
+html[data-theme] body.entry-body .last-sub-item.active{background:var(--c-sky)!important}
+html[data-theme] body.entry-body .last-sub-head{border-radius:0!important;background:transparent!important;border:0!important}
+html[data-theme] body #lastSubmissionPanel .last-sub-item,html[data-theme] body #lastSubmissionPanel button.last-sub-item{border-radius:20px!important;background:#f3f3f5!important;height:auto!important;min-height:0!important;aspect-ratio:auto!important;text-align:left;display:block;width:100%}
+html[data-theme] body #lastSubmissionPanel .last-sub-item.active{background:var(--c-sky)!important}
+html[data-theme] body .submission-history-item{border-radius:20px!important;background:#f3f3f5!important;border:0!important;height:auto!important;text-align:left;display:block;width:100%;padding:14px 16px!important;color:#111!important}
+html[data-theme] body .submission-history-item.active,html[data-theme] body .submission-history-item.selected{background:var(--c-sky)!important}
+html[data-theme] body .submission-history-list{display:grid;gap:8px;padding:8px 10px 12px}
