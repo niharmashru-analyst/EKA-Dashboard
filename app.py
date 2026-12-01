@@ -1635,7 +1635,7 @@ def usage_ping():
         db_init()
         with _db() as con:
             con.execute("INSERT INTO app_usage(email,day,seconds,pings,last_seen) VALUES(?,?,?,?,?) ON CONFLICT(email,day) DO UPDATE SET seconds=seconds+excluded.seconds, pings=pings+1, last_seen=excluded.last_seen",
-                        (email, ist.strftime("%Y-%m-%d"), delta, 1, ist.isoformat()))
+                        (email, ist.strftime("%Y-%m-%d"), delta, 1, datetime.now(timezone.utc).isoformat()))
     except Exception:
         log.exception("usage ping failed")
     return jsonify({"ok": True})
