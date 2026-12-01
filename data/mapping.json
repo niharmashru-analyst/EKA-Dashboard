@@ -265,6 +265,105 @@
           "status": "Active"
         }
       ]
+    },
+    "amd01@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - AHMEDABAD EBO",
+          "name": "RENEE COSMETICS-ISCON ARCADE",
+          "status": "Active"
+        }
+      ]
+    },
+    "amritsar.ebo@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - AMRITSAR EBO",
+          "name": "RENEE COSMETICS-VR AMBARSAR MALL",
+          "status": "Active"
+        }
+      ]
+    },
+    "chennaiairport@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - CHENNAI AIRPORT",
+          "name": "RENEE COSMETICS-CHENNAI AIRPORT",
+          "status": "Active"
+        }
+      ]
+    },
+    "coimbatore.kiosk@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - COIMBATORE KIOSK",
+          "name": "RENEE COSMETICS - PROZONE MALL COIMBATORE",
+          "status": "Active"
+        }
+      ]
+    },
+    "dehradunairport@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - DEHRADUN AIRPORT",
+          "name": "RENEE COSMETICS-DEHRADUN AIRPORT",
+          "status": "Active"
+        }
+      ]
+    },
+    "erode.kiosk@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - ERODE KIOSK",
+          "name": "RENEE COSMETICS - AVENUE MALL",
+          "status": "Active"
+        }
+      ]
+    },
+    "patna.airport@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - PATNA AIRPORT",
+          "name": "RENEE COSMETICS PATNA AIRPORT",
+          "status": "Active"
+        }
+      ]
+    },
+    "puneairport@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - PUNE AIRPORT",
+          "name": "RENEE COSMETICS-PUNE AIRPORT",
+          "status": "Active"
+        }
+      ]
+    },
+    "srinagarairport@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "RENEE - SRINAGAR AIRPORT",
+          "name": "RENEE COSMETICS SRINAGAR AIRPORT",
+          "status": "Active"
+        }
+      ]
+    },
+    "pune01@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "ZED - PUNE EBO",
+          "name": "OG BEAUTY PRIVATE LIMITED",
+          "status": "Active"
+        }
+      ]
+    },
+    "visakhapatnamairport@reneecosmetics.in": {
+      "shops": [
+        {
+          "code": "Vizag Airport",
+          "name": "Vizag Airport",
+          "status": "Active"
+        }
+      ]
     }
   }
 }
