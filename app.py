@@ -1619,6 +1619,58 @@ def admin_submissions():
     return jsonify({"ok":True,"submissions":groups,"warning":err if (err and not groups) else "","stale":bool(err and groups)})
 
 
+def _entry_summary_rows(month=""):
+    """Per active non-admin user: how many entries they have punched (admin only). month='YYYY-MM' or '' for all."""
+    try: df = get_submissions()
+    except Exception: df = None
+    agg = {}
+    if df is not None and not df.empty:
+        df = df[df["total"] > 0]
+        if month:
+            df = df[df["_ts"].dt.strftime("%Y-%m") == month]
+        if not df.empty:
+            df = df.assign(_k=_entry_key(df))
+            for em, g in df.groupby("email"):
+                agg[str(em).strip().lower()] = {"entries": int(g["_k"].nunique()), "skus": int(g["ean_code"].nunique()),
+                    "qty": float(g["total"].sum()), "last": _iso(g["_ts"].max()), "stores": sorted({str(x) for x in g["store_name"] if str(x)})}
+    shops = {}
+    for r in _admin_mapping_rows(): shops.setdefault(r["email"], []).append(r["name"])
+    out = []
+    for u in _admin_access_rows():
+        if u["is_admin"] or str(u["status"]).lower() not in {"active", "enabled"}: continue
+        a = agg.get(u["email"], {})
+        out.append({"email": u["email"], "name": u["name"], "stores": a.get("stores") or shops.get(u["email"], []),
+                    "entries": a.get("entries", 0), "skus": a.get("skus", 0), "qty": a.get("qty", 0.0), "last": a.get("last", ""),
+                    "status": "Punched" if a.get("entries") else "Pending"})
+    out.sort(key=lambda r: (r["entries"] > 0, r["email"]))
+    return out
+
+
+@app.get("/api/admin/entry-summary")
+def admin_entry_summary():
+    if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
+    month = (request.args.get("month") or "").strip()
+    if month and not re.fullmatch(r"\d{4}-\d{2}", month): month = ""
+    rows = _entry_summary_rows(month)
+    done = sum(1 for r in rows if r["entries"])
+    return jsonify({"ok":True,"month":month,"rows":rows,"punched":done,"pending":len(rows)-done,"total_entries":sum(r["entries"] for r in rows)})
+
+
+@app.get("/api/admin/entry-summary.csv")
+def admin_entry_summary_csv():
+    if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
+    month = (request.args.get("month") or "").strip()
+    if month and not re.fullmatch(r"\d{4}-\d{2}", month): month = ""
+    import csv
+    buf = io.StringIO(); w = csv.writer(buf)
+    w.writerow(["Email","Name","Store(s)","Status","Entries","SKUs","Total Qty","Last Submitted"])
+    for r in _entry_summary_rows(month):
+        w.writerow([r["email"], r["name"], "; ".join(r["stores"]), r["status"], r["entries"], r["skus"], int(r["qty"]), r["last"]])
+    resp = Response("\ufeff" + buf.getvalue(), mimetype="text/csv")
+    resp.headers["Content-Disposition"] = 'attachment; filename="entry_summary_%s.csv"' % (month or "all")
+    return resp
+
+
 @app.get("/api/admin/audit")
 def admin_audit():
     if not _admin_required(): return jsonify({"ok":False,"error":"Admin access required."}),403
