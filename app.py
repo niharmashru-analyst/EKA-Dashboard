@@ -773,6 +773,7 @@ def db_init():
             if "entry_no" not in cols:
                 con.execute("ALTER TABLE submissions ADD COLUMN entry_no TEXT DEFAULT '' ")
             con.execute("CREATE INDEX IF NOT EXISTS idx_sub_store ON submissions(store_name)")
+            con.execute("CREATE TABLE IF NOT EXISTS app_usage(email TEXT NOT NULL, day TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, pings INTEGER NOT NULL DEFAULT 0, last_seen TEXT, PRIMARY KEY(email, day))")
             # Field-entry drafts (so a count survives a phone change / cleared app data) and the server-side 15-minute timer.
             con.execute("CREATE TABLE IF NOT EXISTS entry_drafts(email TEXT NOT NULL, store_name TEXT NOT NULL, payload TEXT NOT NULL, saved_at INTEGER NOT NULL, PRIMARY KEY(email, store_name))")
             con.execute("CREATE TABLE IF NOT EXISTS entry_sessions(email TEXT NOT NULL, store_name TEXT NOT NULL, started_at REAL NOT NULL, deadline REAL NOT NULL, PRIMARY KEY(email, store_name))")
@@ -1619,6 +1620,38 @@ def admin_submissions():
     return jsonify({"ok":True,"submissions":groups,"warning":err if (err and not groups) else "","stale":bool(err and groups)})
 
 
+_usage_last = {}
+
+
+@app.post("/api/usage/ping")
+def usage_ping():
+    email = str(session.get("user_email") or "").strip().lower()
+    if not email: return jsonify({"ok": False}), 401
+    now = time.time(); prev = _usage_last.get(email)
+    delta = int(min(now - prev, 45)) if prev and 0 < now - prev <= 120 else 5
+    _usage_last[email] = now
+    ist = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+    try:
+        db_init()
+        with _db() as con:
+            con.execute("INSERT INTO app_usage(email,day,seconds,pings,last_seen) VALUES(?,?,?,?,?) ON CONFLICT(email,day) DO UPDATE SET seconds=seconds+excluded.seconds, pings=pings+1, last_seen=excluded.last_seen",
+                        (email, ist.strftime("%Y-%m-%d"), delta, 1, ist.isoformat()))
+    except Exception:
+        log.exception("usage ping failed")
+    return jsonify({"ok": True})
+
+
+def _usage_by_user(month=""):
+    try:
+        db_init(); con = _db()
+        try:
+            q = "SELECT email, SUM(seconds), MAX(last_seen) FROM app_usage" + (" WHERE day LIKE ?" if month else "") + " GROUP BY email"
+            return {r[0]: {"seconds": int(r[1] or 0), "last_seen": r[2] or ""} for r in con.execute(q, ((month + "%",) if month else ()))}
+        finally: con.close()
+    except Exception:
+        return {}
+
+
 def _entry_summary_rows(month=""):
     """Per active non-admin user: how many entries they have punched (admin only). month='YYYY-MM' or '' for all."""
     try: df = get_submissions()
@@ -1635,12 +1668,14 @@ def _entry_summary_rows(month=""):
                     "qty": float(g["total"].sum()), "last": _iso(g["_ts"].max()), "stores": sorted({str(x) for x in g["store_name"] if str(x)})}
     shops = {}
     for r in _admin_mapping_rows(): shops.setdefault(r["email"], []).append(r["name"])
+    usage = _usage_by_user(month)
     out = []
     for u in _admin_access_rows():
         if u["is_admin"] or str(u["status"]).lower() not in {"active", "enabled"}: continue
         a = agg.get(u["email"], {})
         out.append({"email": u["email"], "name": u["name"], "stores": a.get("stores") or shops.get(u["email"], []),
                     "entries": a.get("entries", 0), "skus": a.get("skus", 0), "qty": a.get("qty", 0.0), "last": a.get("last", ""),
+                    "time_sec": usage.get(u["email"], {}).get("seconds", 0), "last_seen": usage.get(u["email"], {}).get("last_seen", ""),
                     "status": "Punched" if a.get("entries") else "Pending"})
     out.sort(key=lambda r: (r["entries"] > 0, r["email"]))
     return out
@@ -1663,9 +1698,9 @@ def admin_entry_summary_csv():
     if month and not re.fullmatch(r"\d{4}-\d{2}", month): month = ""
     import csv
     buf = io.StringIO(); w = csv.writer(buf)
-    w.writerow(["Email","Name","Store(s)","Status","Entries","SKUs","Total Qty","Last Submitted"])
+    w.writerow(["Email","Name","Store(s)","Status","Entries","SKUs","Total Qty","Last Submitted","Time on App (min)","Last Seen"])
     for r in _entry_summary_rows(month):
-        w.writerow([r["email"], r["name"], "; ".join(r["stores"]), r["status"], r["entries"], r["skus"], int(r["qty"]), r["last"]])
+        w.writerow([r["email"], r["name"], "; ".join(r["stores"]), r["status"], r["entries"], r["skus"], int(r["qty"]), r["last"], round(r["time_sec"]/60, 1), r["last_seen"]])
     resp = Response("\ufeff" + buf.getvalue(), mimetype="text/csv")
     resp.headers["Content-Disposition"] = 'attachment; filename="entry_summary_%s.csv"' % (month or "all")
     return resp
