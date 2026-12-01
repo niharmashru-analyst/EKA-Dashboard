@@ -773,6 +773,8 @@ def db_init():
             if "entry_no" not in cols:
                 con.execute("ALTER TABLE submissions ADD COLUMN entry_no TEXT DEFAULT '' ")
             con.execute("CREATE INDEX IF NOT EXISTS idx_sub_store ON submissions(store_name)")
+            con.execute("CREATE TABLE IF NOT EXISTS entry_timing(email TEXT NOT NULL, store_name TEXT NOT NULL, first_start REAL NOT NULL, PRIMARY KEY(email, store_name))")
+            con.execute("CREATE TABLE IF NOT EXISTS entry_durations(entry_no TEXT PRIMARY KEY, email TEXT, store_name TEXT, started_at REAL, submitted_at REAL, duration_sec INTEGER)")
             con.execute("CREATE TABLE IF NOT EXISTS app_usage(email TEXT NOT NULL, day TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, pings INTEGER NOT NULL DEFAULT 0, last_seen TEXT, PRIMARY KEY(email, day))")
             # Field-entry drafts (so a count survives a phone change / cleared app data) and the server-side 15-minute timer.
             con.execute("CREATE TABLE IF NOT EXISTS entry_drafts(email TEXT NOT NULL, store_name TEXT NOT NULL, payload TEXT NOT NULL, saved_at INTEGER NOT NULL, PRIMARY KEY(email, store_name))")
@@ -1383,8 +1385,9 @@ def _submission_entry_groups(limit=250):
                 sku_count=("ean_code", "count"), total_qty=("total", "sum"), submitted_by=("submitted_by", "first"))
            .reset_index().rename(columns={"_k": "entry_no"}))
     g = g.sort_values("ts_", ascending=False, na_position="last").head(limit)
+    dur = {d[0]: d[2] for d in _durations()}
     out = [{"entry_no": r.entry_no, "submitted_at": _iso(r.ts_, r.submitted_at), "email": r.email, "store_name": r.store_name,
-            "sku_count": int(r.sku_count), "total_qty": float(r.total_qty), "submitted_by": r.submitted_by}
+            "sku_count": int(r.sku_count), "total_qty": float(r.total_qty), "submitted_by": r.submitted_by, "duration_sec": dur.get(r.entry_no)}
            for r in g.itertuples(index=False)]
     return out, err
 
@@ -1669,12 +1672,17 @@ def _entry_summary_rows(month=""):
     shops = {}
     for r in _admin_mapping_rows(): shops.setdefault(r["email"], []).append(r["name"])
     usage = _usage_by_user(month)
+    dsum = {}
+    for en, em, ds, sa in _durations():
+        if month and datetime.fromtimestamp(float(sa or 0), timezone.utc).astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m") != month: continue
+        dsum.setdefault(str(em).strip().lower(), []).append(int(ds or 0))
     out = []
     for u in _admin_access_rows():
         if u["is_admin"] or str(u["status"]).lower() not in {"active", "enabled"}: continue
         a = agg.get(u["email"], {})
         out.append({"email": u["email"], "name": u["name"], "stores": a.get("stores") or shops.get(u["email"], []),
                     "entries": a.get("entries", 0), "skus": a.get("skus", 0), "qty": a.get("qty", 0.0), "last": a.get("last", ""),
+                    "punch_avg_sec": (sum(dsum[u["email"]]) // len(dsum[u["email"]])) if dsum.get(u["email"]) else 0, "punch_total_sec": sum(dsum.get(u["email"], [])),
                     "time_sec": usage.get(u["email"], {}).get("seconds", 0), "last_seen": usage.get(u["email"], {}).get("last_seen", ""),
                     "status": "Punched" if a.get("entries") else "Pending"})
     out.sort(key=lambda r: (r["entries"] > 0, r["email"]))
@@ -1698,9 +1706,9 @@ def admin_entry_summary_csv():
     if month and not re.fullmatch(r"\d{4}-\d{2}", month): month = ""
     import csv
     buf = io.StringIO(); w = csv.writer(buf)
-    w.writerow(["Email","Name","Store(s)","Status","Entries","SKUs","Total Qty","Last Submitted","Time on App (min)","Last Seen"])
+    w.writerow(["Email","Name","Store(s)","Status","Entries","SKUs","Total Qty","Last Submitted","Time to Punch (min, avg per entry)","Time on App (min)","Last Seen"])
     for r in _entry_summary_rows(month):
-        w.writerow([r["email"], r["name"], "; ".join(r["stores"]), r["status"], r["entries"], r["skus"], int(r["qty"]), r["last"], round(r["time_sec"]/60, 1), r["last_seen"]])
+        w.writerow([r["email"], r["name"], "; ".join(r["stores"]), r["status"], r["entries"], r["skus"], int(r["qty"]), r["last"], round(r["punch_avg_sec"]/60, 1), round(r["time_sec"]/60, 1), r["last_seen"]])
     resp = Response("\ufeff" + buf.getvalue(), mimetype="text/csv")
     resp.headers["Content-Disposition"] = 'attachment; filename="entry_summary_%s.csv"' % (month or "all")
     return resp
@@ -2312,9 +2320,43 @@ def _session_row(con, email, store):
     return con.execute("SELECT started_at, deadline FROM entry_sessions WHERE email=? AND store_name=?", (email, store)).fetchone()
 
 
+def _timing_touch(email, store, now):
+    """Remember when the user FIRST started counting this shop (the 15-min timer can be extended/restarted)."""
+    try:
+        with _db_lock, _db() as con:
+            row = con.execute("SELECT first_start FROM entry_timing WHERE email=? AND store_name=?", (email, store)).fetchone()
+            if not row or now - row[0] > 7200:
+                con.execute("INSERT OR REPLACE INTO entry_timing(email, store_name, first_start) VALUES(?,?,?)", (email, store, now))
+    except Exception:
+        log.exception("timing touch failed")
+
+
+def _record_duration(entry_no, email, store):
+    try:
+        db_init(); now = time.time()
+        with _db_lock, _db() as con:
+            row = con.execute("SELECT first_start FROM entry_timing WHERE email=? AND store_name=?", (email, store)).fetchone()
+            if row and 0 < now - row[0] <= 86400:
+                con.execute("INSERT OR REPLACE INTO entry_durations(entry_no,email,store_name,started_at,submitted_at,duration_sec) VALUES(?,?,?,?,?,?)",
+                            (entry_no, email, store, row[0], now, int(now - row[0])))
+    except Exception:
+        log.exception("record duration failed")
+
+
+def _durations(month=""):
+    try:
+        db_init(); con = _db()
+        try:
+            return con.execute("SELECT entry_no,email,duration_sec,submitted_at FROM entry_durations").fetchall()
+        finally: con.close()
+    except Exception:
+        return []
+
+
 def _clear_entry_state(email, store):
     db_init()
     with _db_lock, _db() as con:
+        con.execute("DELETE FROM entry_timing WHERE email=? AND store_name=?", (email, store))
         con.execute("DELETE FROM entry_drafts WHERE email=? AND store_name=?", (email, store))
         con.execute("DELETE FROM entry_sessions WHERE email=? AND store_name=?", (email, store))
 
@@ -2379,6 +2421,7 @@ def entry_session():
                 con.execute("INSERT OR REPLACE INTO entry_sessions(email, store_name, started_at, deadline) VALUES(?,?,?,?)", (email, store, now, deadline))
             else:
                 deadline = row[1]
+        _timing_touch(email, store, now)
         return jsonify({"ok": True, "seconds_left": max(0, int(deadline - now)), "total_seconds": ENTRY_SESSION_SECONDS, "enforced": ENTRY_SESSION_ENFORCE, "server_time": int(now * 1000)})
     except Exception as e:
         return _fail(e)
@@ -2451,10 +2494,10 @@ def submit():
             saved=int(result.get("saved_rows",len(cleaned)) or 0)
             if saved != len(cleaned):
                 return jsonify({"ok":False,"error":f"Submission mismatch: sent {len(cleaned)} rows but Apps Script saved {saved}.","remote":result}),502
-            remember_submission(entry_no,email,store,cleaned); _clear_entry_state(email,store)
+            _record_duration(entry_no,email,store); remember_submission(entry_no,email,store,cleaned); _clear_entry_state(email,store)
             return jsonify({"ok":True,"message":"Stock submitted successfully.","saved_rows":saved,"entry_no":entry_no,"remote":result})
         saved=save_local_submission(payload)
-        remember_submission(entry_no,email,store,cleaned); _clear_entry_state(email,store)
+        _record_duration(entry_no,email,store); remember_submission(entry_no,email,store,cleaned); _clear_entry_state(email,store)
         return jsonify({"ok":True,"message":"Stock submitted successfully.","saved_rows":saved,"entry_no":entry_no})
     except Exception as e: return _fail(e)
 
