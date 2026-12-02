@@ -630,7 +630,14 @@ async function doSubmit() {
     rows: enteredRows.map(r => ({ 'EAN Code': r.ean, 'Product Name': r.name, 'Stock': r.stock, 'Tester': r.tester, 'Damage': r.damage, 'Near Expiry': r.nearexp, 'Expired': r.expired, 'Total': r.total })) };
   setSubmitting(true); msg('Submitting entered SKU quantities…', true);
   try {
-    const j = await postSubmit(payload);
+    let j;
+    try { j = await postSubmit(payload); }
+    catch (e0) {
+      if (e0.code !== 'session_expired') throw e0;
+      // The entry timer ran out while counting: renew it and resend automatically (no extra tap, no duplicate - same entry number).
+      await getJson('/api/entry-session', { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ email, store_name: selectedStore, action: 'extend' }) });
+      j = await postSubmit(payload);
+    }
     await onSubmitted(payload, j, true);
   } catch (e) {
     if (e.code === 'session_expired') { startSession('extend'); msg('Please tap Submit again.', false); }
