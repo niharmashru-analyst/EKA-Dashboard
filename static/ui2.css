@@ -487,3 +487,5 @@ html[data-theme] body .submission-history-list{display:grid;gap:8px;padding:8px 
 html[data-theme] body .sidebar .logo-tile img{max-width:190px;height:auto}
 html[data-theme] body .choose-logo{height:64px}
 html[data-theme] body.entry-body .entry-mobilebar .cormate-logo{height:42px}
+
+.sb-csv{margin-top:8px}.sb-csv .btn{width:100%;justify-content:center}

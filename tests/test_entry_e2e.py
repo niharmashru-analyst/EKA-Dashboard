@@ -174,3 +174,16 @@ def test_sign_out_removes_synced_drafts_from_the_device(page):
     assert page.evaluate(f"localStorage.getItem('{KEY}')") is not None
     page.evaluate("document.querySelector('a[href=\"/logout\"]').click()"); page.wait_for_url("**/login")
     assert page.evaluate(f"localStorage.getItem('{KEY}')") is None
+
+
+def test_draft_csv_download_works_with_expired_only_quantities(page):
+    start(page)
+    page.evaluate("rows[0].expired=35; rows[1].stock=4; rows[1].nearexp=2; render()")
+    with page.expect_download() as dl:
+        page.click("#draftCsvBtn")
+    d = dl.value
+    assert d.suggested_filename.startswith("Stock_Draft_")
+    text = open(d.path(), encoding="utf-8-sig").read()
+    lines = [l for l in text.splitlines() if l]
+    assert len(lines) == 3 and "Expired Qty" in lines[0]
+    assert ",35,35" in lines[1] or ",35,35" in lines[2]

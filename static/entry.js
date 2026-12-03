@@ -45,13 +45,13 @@ async function syncData() {
   finally { if(button){button.disabled=false;button.textContent=oldText||'↻ Sync Data';} }
 }
 
-function showPopup(title, text, good = true, showDownload = false) {
+function showPopup(title, text, good = true, showDownload = false, showDraftCsv = false) {
   let el = $('entryPopup');
   if (!el) {
     el = document.createElement('div');
     el.id = 'entryPopup';
     el.className = 'entry-popup-overlay';
-    el.innerHTML = `<div class="entry-popup"><div id="entryPopupIcon" class="entry-popup-icon"></div><h3 id="entryPopupTitle"></h3><p id="entryPopupText"></p><div class="entry-popup-actions"><button id="entryPopupStockPdf" class="btn secondary">⬇ Stock Entry PDF</button><button id="entryPopupVariancePdf" class="btn secondary">⬇ Variance PDF</button><button id="entryPopupCsv" class="btn secondary">⬇ SKU Entries CSV</button><button id="entryPopupClose" class="btn">Done</button></div></div>`;
+    el.innerHTML = `<div class="entry-popup"><div id="entryPopupIcon" class="entry-popup-icon"></div><h3 id="entryPopupTitle"></h3><p id="entryPopupText"></p><div class="entry-popup-actions"><button id="entryPopupStockPdf" class="btn secondary">⬇ Stock Entry PDF</button><button id="entryPopupVariancePdf" class="btn secondary">⬇ Variance PDF</button><button id="entryPopupCsv" class="btn secondary">⬇ SKU Entries CSV</button><button id="entryPopupDraftCsv" class="btn secondary">⬇ Download draft CSV</button><button id="entryPopupClose" class="btn">Done</button></div></div>`;
     document.body.appendChild(el);
     $('entryPopupClose').onclick = () => el.classList.remove('open');
     el.onclick = e => { if (e.target === el) el.classList.remove('open'); };
@@ -66,7 +66,9 @@ function showPopup(title, text, good = true, showDownload = false) {
   [stockBtn, varBtn, csvBtn].forEach(b => { if (b) b.style.display = showDownload ? 'inline-flex' : 'none'; });
   if (stockBtn) stockBtn.onclick = downloadSubmissionPdf;
   if (varBtn) varBtn.onclick = downloadVariancePdf;
-  if (csvBtn) csvBtn.onclick = downloadEntriesCsv;
+  if (csvBtn) csvBtn.onclick = () => downloadEntriesCsv();
+  const dBtn = $('entryPopupDraftCsv');
+  if (dBtn) { dBtn.style.display = showDraftCsv ? 'inline-flex' : 'none'; dBtn.onclick = downloadDraftCsv; }
   el.classList.add('open');
 }
 
@@ -651,7 +653,7 @@ async function doSubmit() {
       msg('Waiting for connection — submission queued.', true);
       flushOutbox();
     } else {
-      showPopup('Submission Failed', (e.message || 'The submission could not be completed.') + ' Your quantities are still on screen and saved as a draft — tap Submit again (it will not create a duplicate).', false, false);
+      showPopup('Submission Failed', (e.message || 'The submission could not be completed.') + ' Your quantities are still on screen and saved as a draft — tap Submit again (it will not create a duplicate). You can also download the draft as a CSV and share it.', false, false, true);
       loadLastSubmissions(); msg(`Submission failed: ${e.message}`, false);
     }
   } finally { setSubmitting(false); }
@@ -828,6 +830,7 @@ function buildShell() {
         <button id="submitEntryTop" class="btn" type="button" ${rows.length ? '' : 'disabled'}>Submit Stock</button>
       </div>
       <div class="sb-save" id="saveState"></div>
+      <div class="sb-csv"><button id="draftCsvBtn" class="btn secondary small" type="button">⬇ Download draft as CSV</button></div>
       <div class="sb-progress" aria-hidden="true"><i id="timerBar"></i></div>
     </div>
     <div class="entry-search-sort">
@@ -894,6 +897,7 @@ function buildShell() {
   $('closeMaster').onclick = closeMasterPicker;
   $('masterSearch').addEventListener('input', renderMasterResults);
   $('saveDraftBtn').onclick = () => saveDraft(true);
+  $('draftCsvBtn').onclick = downloadDraftCsv;
   $('submitEntryTop').onclick = submitAll;
 
   /* ---- quantity boxes: delegated, so they survive list re-renders ---- */
@@ -1187,19 +1191,26 @@ function csvCell(v) {
 }
 
 // CSV of every SKU the user punched in this submission (opens in Excel / Sheets).
-async function downloadEntriesCsv() {
-  if (!lastSubmission || !lastSubmission.rows.length) return;
-  const ts = lastSubmission.timestamp;
-  const rows = lastSubmission.rows.filter(r => Number(r.total || 0) > 0);
+async function downloadDraftCsv() {
+  const items = rows.filter(r => rowTotal(r) > 0).map(r => ({ ean: r.ean, name: r.name, stock: Number(r.stock || 0), tester: Number(r.tester || 0), damage: Number(r.damage || 0), nearexp: Number(r.nearexp || 0), expired: Number(r.expired || 0), total: rowTotal(r) }));
+  if (!items.length) { msg('Nothing entered yet, so there is nothing to put in the draft CSV.', false); return; }
+  return downloadEntriesCsv({ rows: items, timestamp: new Date(), entryNo: pendingEntryNo || 'DRAFT', store: selectedStore, email }, 'Stock_Draft');
+}
+
+async function downloadEntriesCsv(sub, prefix = 'Stock_Entries') {
+  const src = sub || lastSubmission;
+  if (!src || !src.rows.length) return;
+  const ts = src.timestamp;
+  const rows = src.rows.filter(r => Number(r.total || 0) > 0);
   if (!rows.length) { msg('No quantity was entered, so there is nothing to put in the CSV.', false); return; }
   const head = ['Entry No', 'Date', 'Time', 'Store', 'Submitted By', 'EAN Code', 'Product Name', 'Saleable Qty', 'Tester Qty', 'Empty/Damage Qty', 'Near Expiry Qty', 'Expired Qty', 'Total Phy Qty'];
   const date = ts.toLocaleDateString('en-GB'), time = ts.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const lines = [head.map(csvCell).join(',')];
-  rows.forEach(r => lines.push([lastSubmission.entryNo, date, time, lastSubmission.store, lastSubmission.email,
+  rows.forEach(r => lines.push([src.entryNo, date, time, src.store, src.email,
     '="' + String(r.ean || '') + '"', r.name, r.stock, r.tester, r.damage || 0, r.nearexp || 0, r.expired || 0, r.total].map(csvCell).join(',')));
   const text = '\ufeff' + lines.join('\r\n');
-  const safeStore = String(lastSubmission.store).replace(/[^a-z0-9]+/gi, '_');
-  const filename = `Stock_Entries_${safeStore}_${ts.toISOString().slice(0, 10)}.csv`;
+  const safeStore = String(src.store).replace(/[^a-z0-9]+/gi, '_');
+  const filename = `${prefix}_${safeStore}_${ts.toISOString().slice(0, 10)}.csv`;
   // Native CORMATE app (new build): stream through the same chunked bridge as PDFs.
   if (window.Android && typeof window.Android.supportsCsv === 'function' && window.Android.supportsCsv() && typeof window.Android.beginPdf === 'function') {
     try {
@@ -1219,7 +1230,7 @@ async function downloadEntriesCsv() {
   // A normal GET download works inside the Android WebView, which cannot save blob: files.
   try {
     const j = await getJson('/api/entry-csv', { method: 'POST', headers: jsonHeaders, tries: 1, timeout: 15000, body: JSON.stringify({
-      entry_no: lastSubmission.entryNo, store: lastSubmission.store, date, time,
+      entry_no: src.entryNo, store: src.store, date, time, prefix,
       rows: rows.map(r => ({ ean: r.ean, name: r.name, stock: r.stock, tester: r.tester, damage: r.damage || 0, nearexp: r.nearexp || 0, expired: r.expired || 0, total: r.total }))
     }) });
     if (j && j.url) { msg(`CSV download started: ${j.name || filename}`, true); window.location.href = j.url; return; }

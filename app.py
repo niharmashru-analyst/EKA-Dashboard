@@ -3039,7 +3039,7 @@ def entry_csv_create():
     now = time.time()
     for k in [k for k, v in _CSV_STASH.items() if now - v["t"] > 600]: _CSV_STASH.pop(k, None)
     tok = _sec.token_urlsafe(16)
-    name = "Stock_Entries_%s_%s.csv" % (re.sub(r"[^A-Za-z0-9]+", "_", store).strip("_") or "Store", (date or datetime.now().strftime("%Y-%m-%d")).replace("/", "-"))
+    name = "%s_%s_%s.csv" % (("Stock_Draft" if str(p.get("prefix", "")) == "Stock_Draft" else "Stock_Entries"), re.sub(r"[^A-Za-z0-9]+", "_", store).strip("_") or "Store", (date or datetime.now().strftime("%Y-%m-%d")).replace("/", "-"))
     _CSV_STASH[tok] = {"t": now, "email": email.lower(), "name": name, "data": ("\ufeff" + buf.getvalue()).encode("utf-8")}
     return jsonify({"ok": True, "url": "/api/entry-csv/" + tok, "name": name})
 
