@@ -134,8 +134,20 @@ def test_scan_jumps_to_sku_adds_master_sku_and_rejects_unknown(page):
     assert page.locator(".sku-entry-card").count() == 1 and page.evaluate("document.activeElement.dataset.k") == "stock"
     page.tap("#clearSearch"); page.tap("#scanBtn"); page.fill("#scanManual", "123456789"); page.tap("#scanGo")
     assert "not in this shop" in page.inner_text("#scanStatus")
+    # a SKU that is only in the SKU master (no stock record at this shop) is already in the list: the scan jumps to it
     page.fill("#scanManual", "8909990000001"); page.tap("#scanGo")
-    page.wait_for_selector(".added-sku-item"); assert page.evaluate("rows.some(r=>r.added&&r.ean==='8909990000001')")
+    page.wait_for_function("!document.getElementById('scanModal').classList.contains('open')")
+    assert page.locator(".sku-entry-card").count() == 1 and "Master Only Tint" in page.locator(".sku-entry-card").inner_text()
+    assert page.evaluate("rows.some(r=>!r.added&&r.ean==='8909990000001')")
+
+
+def test_every_shop_lists_the_whole_sku_master(page):
+    start(page)
+    # the shop's stocked SKUs first, in their order, then every other SKU of the master
+    assert page.evaluate("rows.length") == N + 1
+    assert page.evaluate("rows.slice(0, %d).every((r, i) => r.ean === String(%s[i]))" % (N, [str(e) for e in EANS]))
+    assert page.evaluate("rows[rows.length-1].ean") == "8909990000001" and page.evaluate("rows.every(r=>!r.added)")
+    assert page.evaluate("new Set(rows.map(r=>r.ean)).size") == N + 1          # no SKU twice
 
 
 def test_next_uncounted_continues_after_the_last_sku_touched(page):

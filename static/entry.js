@@ -212,14 +212,20 @@ async function loadSku() {
   try {
     const j=await getJson('/api/entry-meta?email='+encodeURIComponent(email)+'&store='+encodeURIComponent(selectedStore)+'&master=0&_ts='+Date.now());
     master=await loadMasterFeed(j.master_skus||master); const available=j.available_skus||[];
-    orderSeed=1; rows=available.map(x=>({uid:uidSeed++,idx:orderSeed++,ean:String(x['EAN Code']??'').trim(),name:String(x['Product Name']??''),...zeroQ(),added:false})); entrySearch=''; currentPage=1; entryStep=2;
+    // Every shop shows the whole SKU master: the shop's stocked SKUs first (as before), then every other master SKU,
+    // so a SKU with no stock record at this shop can still be punched without "Add SKU".
+    orderSeed=1; const seen=new Set();
+    const mk=(x)=>({uid:uidSeed++,idx:orderSeed++,ean:String(x['EAN Code']??'').trim(),name:String(x['Product Name']??''),...zeroQ(),added:false});
+    rows=[];
+    for(const x of [...available, ...master]){ const e=String(x['EAN Code']??'').trim(); if(!e||seen.has(e.toLowerCase())) continue; seen.add(e.toLowerCase()); rows.push(mk(x)); }
+    entrySearch=''; currentPage=1; entryStep=2;
     await fetchServerDraft();            // newest of device draft / server draft wins
     const restored=applyDraft();
     $('setupActions').style.display='none'; $('email').disabled=true; $('store').disabled=true;
-    setEntryLoading(true,'Loading SKU Entry',`${rows.length.toLocaleString('en-IN')} SKU(s) found. Building the entry table…`);
+    setEntryLoading(true,'Loading SKU Entry',`${rows.length.toLocaleString('en-IN')} SKU(s) (all of the SKU master). Building the entry table…`);
     document.body.classList.add('entry-session');
     render(); paintSaveState(); startSession();
-    msg(restored?`Draft restored — ${restored} SKU(s) with quantities are back. Keep punching or submit.`:`${rows.length.toLocaleString('en-IN')} SKU(s) loaded for ${selectedStore}.`,true);
+    msg(restored?`Draft restored — ${restored} SKU(s) with quantities are back. Keep punching or submit.`:`${rows.length.toLocaleString('en-IN')} SKU(s) loaded for ${selectedStore}: ${available.length.toLocaleString('en-IN')} in the shop's stock first, then the rest of the SKU master.`,true);
     window.scrollTo({top:0});
   } catch(e){ entryStep=1; msg(e.message); }
   finally { setEntryLoading(false); if(button){button.disabled=!selectedStore;} paintDraftBanner(); }
@@ -1024,7 +1030,7 @@ function renderMasterResults() {
   });
   const box = $('masterResults');
   if (!box) return;
-  if (!options.length) { box.innerHTML = '<div class="master-empty">No new SKU found in SKU Master.</div>'; return; }
+  if (!options.length) { box.innerHTML = '<div class="master-empty">Every SKU of the SKU master is already in this shop\'s list: search it above and punch it there.</div>'; return; }
   box.innerHTML = options.slice(0, 100).map(m => `<button class="master-option" type="button" data-ean="${esc(m['EAN Code'])}"><span><b>${esc(m['EAN Code'])}</b><small>${esc(m['Product Name'])}</small></span><span>＋</span></button>`).join('');
   box.querySelectorAll('.master-option').forEach(b => b.onclick = () => addMasterSku(b.dataset.ean));
 }
